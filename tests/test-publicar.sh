@@ -158,5 +158,128 @@ for s in 'bin/publish-artifact' 'omarchy-personal-repo' 'omarchy-pkgs' 'omarchy-
 done
 echo 'ok   publicar.sh usa el toolkit de omarchy-pkgs y deja el canal firmado con aliases'
 
+# 7. Firma GPG: con una clave señuelo ya en el keyring, debe firmar con la huella de la
+#    clave recién importada (GPG_PRIVATE_KEY), no con la primera secreta del keyring
+#    (issue #21). El harness simula clones/publish-artifact y siembra la señuelo al crear
+#    GNUPGHOME; las firmas se capturan en el push falso.
+new_case
+REAL_GIT="$(type -P git)"
+REAL_MKDIR="$(type -P mkdir)"
+mkdir -p "$CASE_DIR/bin" "$CASE_DIR/work" "$CASE_DIR/captured"
+
+gen_test_key() {
+  local home="$1" name="$2" email="$3"
+  "$REAL_MKDIR" -m 700 "$home"
+  cat >"$home/batch" <<EOF
+%no-protection
+Key-Type: eddsa
+Key-Curve: Ed25519
+Key-Usage: sign
+Name-Real: $name
+Name-Email: $email
+Expire-Date: 0
+%commit
+EOF
+  GNUPGHOME="$home" gpg --batch --pinentry-mode loopback --generate-key "$home/batch" >/dev/null 2>&1
+  GNUPGHOME="$home" gpg --list-secret-keys --with-colons | awk -F: '$1=="fpr"{print $10; exit}'
+}
+
+FPR_DECOY="$(gen_test_key "$CASE_DIR/key-decoy" "Decoy Key" "decoy@example.com")"
+FPR_CANAL="$(gen_test_key "$CASE_DIR/key-canal" "Canal Key" "canal@example.com")"
+[[ -n $FPR_DECOY && -n $FPR_CANAL && $FPR_DECOY != "$FPR_CANAL" ]] \
+  || die "no se pudieron generar las dos claves de prueba"
+GNUPGHOME="$CASE_DIR/key-decoy" gpg --batch --export-secret-keys --armor "$FPR_DECOY" >"$CASE_DIR/decoy.asc"
+GNUPGHOME="$CASE_DIR/key-canal" gpg --batch --export-secret-keys --armor "$FPR_CANAL" >"$CASE_DIR/canal.asc"
+GNUPGHOME="$CASE_DIR/key-decoy" gpg --batch --export --armor "$FPR_DECOY" >"$CASE_DIR/decoy.pub"
+GNUPGHOME="$CASE_DIR/key-canal" gpg --batch --export --armor "$FPR_CANAL" >"$CASE_DIR/canal.pub"
+
+cat >"$CASE_DIR/bin/mkdir" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+"$REAL_MKDIR" "\$@"
+for d in "\$@"; do
+  case "\$d" in
+    */gnupg)
+      if [[ -n "\${PUBLICAR_TEST_DECOY_KEY:-}" ]]; then
+        GNUPGHOME="\$d" gpg --batch --quiet --import "\$PUBLICAR_TEST_DECOY_KEY" >/dev/null 2>&1 || true
+      fi
+      ;;
+  esac
+done
+EOF
+chmod +x "$CASE_DIR/bin/mkdir"
+
+cat >"$CASE_DIR/bin/git" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+args=("\$@")
+if [[ "\${1:-}" == "clone" ]]; then
+  dest="\${args[-1]}"
+  url="\${args[-2]}"
+  "$REAL_MKDIR" -p "\$dest"
+  # publicar.sh escribe la deploy key en \$dir/ssh sin mkdir; el harness lo deja listo
+  "$REAL_MKDIR" -p "\$(dirname "\$dest")/ssh"
+  if [[ "\$url" == *omarchy-pkgs* ]]; then
+    "$REAL_MKDIR" -p "\$dest/bin"
+    cat >"\$dest/bin/publish-artifact" <<'PUBLISH'
+#!/usr/bin/env bash
+set -euo pipefail
+dest="\$REMOTE/stable/x86_64"
+/usr/bin/mkdir -p "\$dest"
+echo db >"\$dest/omarchy.db"
+echo files >"\$dest/omarchy.files"
+PUBLISH
+    chmod +x "\$dest/bin/publish-artifact"
+  else
+    "$REAL_GIT" init -q "\$dest"
+    "$REAL_GIT" -C "\$dest" checkout -q -b gh-pages
+    "$REAL_GIT" -C "\$dest" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+  fi
+  exit 0
+fi
+if [[ "\$*" == *push* ]]; then
+  repo=""
+  i=0
+  while [[ \$i -lt \${#args[@]} ]]; do
+    if [[ "\${args[\$i]}" == "-C" ]]; then
+      repo="\${args[\$i+1]}"
+    fi
+    i=\$((i + 1))
+  done
+  if [[ -n \$repo ]]; then
+    "$REAL_MKDIR" -p "$CASE_DIR/captured"
+    cp -a "\$repo/stable/x86_64/." "$CASE_DIR/captured/"
+  fi
+  exit 0
+fi
+exec "$REAL_GIT" "\$@"
+EOF
+chmod +x "$CASE_DIR/bin/git"
+
+paquete_de_prueba "$CASE_DIR/work" con
+(
+  cd "$CASE_DIR/work"
+  PATH="$CASE_DIR/bin:$PATH" \
+    SSH_DEPLOY_KEY="fake-key" \
+    GPG_PRIVATE_KEY="$(cat "$CASE_DIR/canal.asc")" \
+    GPG_PASSPHRASE="" \
+    PUBLICAR_TEST_DECOY_KEY="$CASE_DIR/decoy.asc" \
+    bash "$PUB" demo-1.0.0-1-any.pkg.tar.zst >/dev/null
+) || true
+
+[[ -f $CASE_DIR/captured/omarchy.db.asc ]] || die "no se capturaron las firmas del canal"
+
+"$REAL_MKDIR" -m 700 "$CASE_DIR/verify"
+GNUPGHOME="$CASE_DIR/verify" gpg --batch --quiet --import \
+  "$CASE_DIR/decoy.pub" "$CASE_DIR/canal.pub" >/dev/null 2>&1
+for f in omarchy.db omarchy.files omarchy-personal.db omarchy-personal.files; do
+  st="$(GNUPGHOME="$CASE_DIR/verify" gpg --batch --status-fd 1 \
+    --verify "$CASE_DIR/captured/$f.asc" "$CASE_DIR/captured/$f" 2>/dev/null || true)"
+  sig="$(printf '%s\n' "$st" | awk '/^\[GNUPG:\] VALIDSIG /{print $3; exit}')"
+  [[ $sig == "$FPR_CANAL" ]] || die \
+    "firma de $f con $sig; esperaba la huella importada $FPR_CANAL (señuelo $FPR_DECOY)"
+done
+echo 'ok   publicar.sh firma con la huella de GPG_PRIVATE_KEY aunque haya otra clave secreta'
+
 rm -rf "$CASE_DIR"
 echo 'test-publicar: todo bien'
