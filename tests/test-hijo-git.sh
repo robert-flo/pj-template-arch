@@ -10,6 +10,12 @@ PY="$(bash "$T/scripts/py.sh")"
 source "$T/tests/lib.sh"
 fallas=0; ok(){ echo "ok   $*"; }; mal(){ echo "FALLA $*"; fallas=$((fallas+1)); }
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+# Git global de mentira para todo el test (el contenedor corre como root y el hijo queda en un
+# tmp del uid equivocado: sin esto git se lo niega antes de que check.sh lo marque).
+export GIT_CONFIG_GLOBAL="$tmp/gitconfig"
+git config --global --add safe.directory '*'
+git config --global user.name "Roberto Flores"
+git config --global user.email "25asab015@ujmd.edu.sv"
 h="$tmp/hijo"
 
 dep(){ (cd "$h" && PA_TEST=1 PJ_RAIZ="$h" PY="$PY" bash "$T/scripts/check.sh" 2>&1); }
@@ -18,7 +24,6 @@ armar_hijo "$h" >/dev/null || mal "no pude armar el hijo de prueba"
 
 # Repo git real con todo versionado (los 6 + generados): el check pasa.
 git -C "$h" init -q -b main
-git -C "$h" config user.name "Roberto Flores"; git -C "$h" config user.email "25asab015@ujmd.edu.sv"
 git -C "$h" add -A && git -C "$h" commit -qm hijo
 out="$(dep)" && ok "el hijo git con los generados versionados pasa el check" \
   || mal "el hijo git con los generados versionados falló: $out"
