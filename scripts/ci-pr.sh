@@ -3,6 +3,10 @@
 # (cierra los PR de sync viejos). Usa MENSAJE y TITULO de ci-sync.sh y GH_TOKEN.
 set -euo pipefail
 if [ -z "$(git status --porcelain)" ]; then echo "Sin cambios."; exit 0; fi
+if [ -z "${GITHUB_ENV:-}" ]; then
+  echo "ci-pr.sh: GITHUB_ENV no está definido o está vacío (hace falta MENSAJE/TITULO del paso ci-sync)." >&2
+  exit 1
+fi
 base="$(git rev-parse --abbrev-ref HEAD)"
 rama="pj-template-arch/sync-${GITHUB_RUN_ID:-local}"
 git config user.name "Roberto Flores"

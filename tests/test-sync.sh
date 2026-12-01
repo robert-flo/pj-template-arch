@@ -143,8 +143,33 @@ if (cd "$h2" && bash "$T/scripts/ci-pr.sh" > "$tmp/ci-pr-vacio.log" 2>&1); then
 else
   mal "ci-pr falló sin cambios"
 fi
+
+# Guard GITHUB_ENV (issue #19): sin variable o vacía → sale !=0 con mensaje claro.
+git init -q --bare "$tmp/origin-guard.git"
+hg="$tmp/hijo-guard"; git init -q -b main "$hg"
+( cd "$hg" && git config user.name "Roberto Flores" && git config user.email "25asab015@ujmd.edu.sv" \
+  && echo uno > a.txt && git add -A && git commit -qm init && git remote add origin "$tmp/origin-guard.git" \
+  && echo dos >> a.txt )
+if out="$(cd "$hg" && env -u GITHUB_ENV MENSAJE="chore(pj-template-arch): sync" \
+      TITULO="pj-template-arch: sync" bash "$T/scripts/ci-pr.sh" 2>&1)"; then
+  mal "ci-pr aceptó correr sin GITHUB_ENV"
+else
+  printf '%s' "$out" | grep -q 'GITHUB_ENV' \
+    && ok "ci-pr sin GITHUB_ENV sale !=0 mencionando GITHUB_ENV" \
+    || mal "ci-pr sin GITHUB_ENV falló sin mencionar GITHUB_ENV: $out"
+fi
+if out="$(cd "$hg" && GITHUB_ENV='' MENSAJE="chore(pj-template-arch): sync" \
+      TITULO="pj-template-arch: sync" bash "$T/scripts/ci-pr.sh" 2>&1)"; then
+  mal "ci-pr aceptó GITHUB_ENV vacío"
+else
+  printf '%s' "$out" | grep -q 'GITHUB_ENV' \
+    && ok "ci-pr con GITHUB_ENV vacío sale !=0 mencionando GITHUB_ENV" \
+    || mal "ci-pr GITHUB_ENV vacío falló sin mencionar GITHUB_ENV: $out"
+fi
+
 ( cd "$h2" && echo dos >> archivo.txt )
-if (cd "$h2" && GH_STUB_PR_LIST=7 GITHUB_RUN_ID=4242 MENSAJE="chore(pj-template-arch): sync de prueba" \
+if (cd "$h2" && GITHUB_ENV="$tmp/ci-pr.env" GH_STUB_PR_LIST=7 GITHUB_RUN_ID=4242 \
+      MENSAJE="chore(pj-template-arch): sync de prueba" \
       TITULO="pj-template-arch: sync de prueba" bash "$T/scripts/ci-pr.sh" > "$tmp/ci-pr.log" 2>&1); then
   grep -q "PR: https://github.com/ejemplo/repo/pull/99" "$tmp/ci-pr.log" && ok "ci-pr abre el PR de sync" || mal "ci-pr no abrió PR: $(cat "$tmp/ci-pr.log")"
   git -C "$h2" rev-parse --verify -q pj-template-arch/sync-4242 >/dev/null && ok "ci-pr crea la rama sync con GITHUB_RUN_ID" || mal "no quedó la rama pj-template-arch/sync-4242"
