@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Los rechazos negativos de scripts/generar.py: cada caso DEBE fallar, como el check.sh de
 # pj-template. Sin template_ref, template_ref mal formado, pkgname del molde (los dos nombres
-# reservados), clave de más, fuente mal formada, pkgname no Arch, canal vacío, YAML roto y
-# paquete.yml ausente.
+# reservados), clave de más, fuente mal formada, pkgname no Arch, canal vacío, YAML roto,
+# paquete.yml ausente y marcador desconocido {{FOO}} en una plantilla (issue #17).
 set -euo pipefail
 T="$(cd "$(dirname "$0")/.." && pwd)"
 TPL_ROOT="$T"
@@ -30,4 +30,22 @@ rechaza "pkgname con mayúsculas" "sed -i 's/pkgname:.*/pkgname: \"Demo\"/' '$h/
 rechaza "canal vacío" "sed -i 's/canal:.*/canal: \"\"/' '$h/paquete.yml'"
 rechaza "YAML roto" "printf 'pkgname: [sin cerrar\\n' > '$h/paquete.yml'"
 rechaza "paquete.yml ausente" "rm -f '$h/paquete.yml'"
+
+# Marcador desconocido en una plantilla (issue #17): generar debe fallar con mensaje claro.
+# Los ${{ }} de GitHub Actions no cuentan; solo {{…}} sueltos. Se muta y se restaura la plantilla.
+cp "$base" "$h/paquete.yml"
+marca="$T/plantillas/hijo/Makefile"
+bak="$tmp/Makefile.bak"
+cp "$marca" "$bak"
+printf '\n{{FOO}}\n' >> "$marca"
+if out="$(PJ_RAIZ="$h" "$PY" "$T/scripts/generar.py" 2>&1)"; then
+  cp "$bak" "$marca"
+  mal "generar aceptó plantilla con {{FOO}}"
+else
+  cp "$bak" "$marca"
+  echo "$out" | grep -q 'marcadores sin reemplazar' \
+    && ok "generar rechaza marcador desconocido {{FOO}}" \
+    || mal "generar falló pero sin mensaje de marcadores: $out"
+fi
+
 [ "$fallas" -eq 0 ] && echo "test-rechazos: todo bien" || { echo "test-rechazos: $fallas fallas"; exit 1; }

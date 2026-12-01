@@ -25,7 +25,8 @@ GENERADOS = [
     ("workflows/ci.yml", ".github/workflows/ci.yml"),
     ("pj-template.yml", ".github/workflows/pj-template.yml"),
 ]
-MARCADORES = ("pkgname", "fuente", "canal")
+# Cualquier {{…}} que no sea ${{ … }} de GitHub Actions cuenta como marcador sin reemplazar.
+MARCADOR_SUELTO = re.compile(r"(?<!\$)\{\{[^{}]+\}\}")
 
 
 def die(msg):
@@ -63,8 +64,8 @@ def render(origen, vals):
     t = origen.read_text()
     for k, v in vals.items():
         t = t.replace("{{" + k + "}}", v)
-    # Solo los marcadores conocidos: los ${{ }} de GitHub comparten llaves dobles y no cuentan.
-    sobran = sorted(set(re.findall(r"\{\{(?:%s)\}\}" % "|".join(MARCADORES), t)))
+    # Cualquier {{…}} suelto falla; los ${{ }} de GitHub Actions no cuentan (lookbehind (?<!\$)).
+    sobran = sorted(set(MARCADOR_SUELTO.findall(t)))
     if sobran:
         die(f"{origen.relative_to(TPL)}: marcadores sin reemplazar {sobran}")
     return (t if t.endswith("\n") else t + "\n").encode()
