@@ -68,6 +68,28 @@ de firma del canal). Dos reglas del runbook que no se negocian: los secretos `*-
 corren contra un repo `HR-*` y el PAT no se exporta (el push al canal va con la deploy key y
 todo lo demás usa `github.token`).
 
+## Vigilancia de la familia
+
+`vigilar-hijos.yml` corre a diario (cron `41 13 * * *`, 07:41 en El Salvador), a mano y cuando
+cambia `family.yml` en main. `scripts/vigilar-hijos.sh` (la lógica vive fuera del YAML) compara
+los repos `-arch` de robert-flo con `family.yml`, revisa los 3 secretos del runbook en los hijos
+activos y corre `scripts/deriva.sh`. Los estados:
+- **sin registrar**: un repo `-arch` que no está en `family.yml` (problema). El arreglo es sumarlo
+  a `family.yml` por PR o dejar de llamarlo hijo.
+- **pendiente de migrar**: en `family.yml` con `activo: false` o con el repo ausente
+  (informativo; no falla el run).
+- **sin secretos**: hijo activo sin `SSH_DEPLOY_KEY`, `GPG_PRIVATE_KEY` o `GPG_PASSPHRASE`
+  (problema; los valores los carga Roberto a mano siguiendo el runbook; el workflow no crea
+  secretos ni toca settings del repo).
+- **ok**: activo con los 3 secretos.
+
+`make deriva` muestra el % de archivos idénticos por hijo frente a lo que la plantilla generaría
+hoy (para un hijo sin migrar sintetiza `paquete.yml` desde su `PKGBUILD` y el `UPSTREAM_REPO` de
+su `update-upstream.yml`). El run abre, actualiza o cierra el issue único «hijos sin registrar o
+sin secret» (título exacto) con `github.token`; la lectura de repos y secretos va con
+`PJ_TEMPLATE_TOKEN`, que Roberto carga a mano en la plantilla. Sin ese secreto el run falla con
+un mensaje que lo nombra.
+
 ## Cómo cambiar el template
 
 - `scripts/`, `plantillas/`, `schema/`, `template-paths.txt` o workflows: PR a este repo. Al

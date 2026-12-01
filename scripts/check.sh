@@ -87,6 +87,8 @@ bash "$T/tests/test-generar.sh" || fallas=$((fallas+1))
 bash "$T/tests/test-rechazos.sh" || fallas=$((fallas+1))
 bash "$T/tests/test-update-local.sh" || fallas=$((fallas+1))
 bash "$T/tests/test-publicar.sh" || fallas=$((fallas+1))
+bash "$T/tests/test-deriva.sh" || fallas=$((fallas+1))
+bash "$T/tests/test-vigilar.sh" || fallas=$((fallas+1))
 bash "$T/tests/test-check-ci.sh" || fallas=$((fallas+1))
 # test-pa y test-sync corren ./pa check, que volvería a llamar a check.sh: PA_TEST=1 rompe la recursión.
 [ "${PA_TEST:-0}" = 1 ] || bash "$T/tests/test-pa.sh" || fallas=$((fallas+1))

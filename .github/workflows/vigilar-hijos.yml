@@ -1,0 +1,27 @@
+# Solo en pj-template-arch (no está en template-paths.txt, así que no llega a los hijos).
+# Todos los días, a mano y cuando cambia family.yml en main, scripts/vigilar-hijos.sh compara
+# los repos -arch de robert-flo con family.yml, revisa los 3 secretos del runbook en los hijos
+# activos y corre scripts/deriva.sh. Abre, actualiza o cierra el issue único «hijos sin
+# registrar o sin secret». No crea secretos ni toca settings del repo: los valores los carga
+# Roberto a mano (AGENTS.md).
+name: vigilar-hijos
+on:
+  schedule:
+    - cron: "41 13 * * *"   # 07:41 en El Salvador
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [family.yml]
+permissions:
+  contents: read
+  issues: write
+jobs:
+  vigilar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vigilar la familia
+        env:
+          GH_TOKEN: ${{ secrets.PJ_TEMPLATE_TOKEN }}
+          ISSUES_TOKEN: ${{ github.token }}
+        run: bash scripts/vigilar-hijos.sh
