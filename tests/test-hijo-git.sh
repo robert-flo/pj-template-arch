@@ -34,6 +34,13 @@ out="$(dep)" && mal "el check aceptó un generado sin versionar" \
   || echo "$out" | grep -q "Makefile es generado por la plantilla y debe estar versionado" \
     && ok "el check exige versionar los generados" || mal "el check no dijo qué generado falta: $out"
 
+# check_upstream.sh exige jq (require_command) y el ci del hijo corre tests/*.sh, que lo
+# invocan: el paso de instalación del ci.yml generado lo trae (hallazgo de la migración
+# del issue #15; el update-upstream.yml del hijo ya lo instalaba).
+grep -q 'pacman -Syu --noconfirm --needed git shellcheck jq' "$T/plantillas/hijo/workflows/ci.yml" \
+  && ok "el ci.yml del hijo instala jq para los tests que corren check_upstream.sh" \
+  || mal "el ci.yml del hijo no instala jq"
+
 # Un archivo suelto versionado: el check lo rechaza como siempre.
 git -C "$h" checkout -q HEAD -- . 2>/dev/null; echo notas > "$h/notas.md"
 git -C "$h" add notas.md && git -C "$h" commit -qm suelto

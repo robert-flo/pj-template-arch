@@ -14,7 +14,7 @@ jobs:
       - name: Install tools
         run: |
           set -Eeuo pipefail
-          pacman -Syu --noconfirm --needed git shellcheck
+          pacman -Syu --noconfirm --needed git shellcheck jq
 
       - name: Checkout repository
         uses: actions/checkout@v4
