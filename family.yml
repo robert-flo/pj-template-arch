@@ -7,9 +7,9 @@ hijos:
   - repo: robert-flo/pj-domina-rf-git-setup-arch
     activo: false
   - repo: robert-flo/ravn-trio-arch
-    activo: false
+    activo: true
   - repo: robert-flo/ravn-git-bare-clone-arch
-    activo: false
+    activo: true
   - repo: robert-flo/pj-domina-rf-shared_dir-arch
     activo: false
   - repo: robert-flo/ravn-sessionizer-arch
