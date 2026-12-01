@@ -1,8 +1,12 @@
-# CI de la propia plantilla: el mismo check.sh que corre Luis a mano (schema, hijo de prueba
-# de punta a punta, rechazos negativos, bash -n, shellcheck y .SRCINFO; sin makepkg, el runner
-# de GitHub avisa y salta esa comparación).
+# CI de la propia plantilla: el mismo check.sh que corre Luis a mano, en un contenedor
+# archlinux:base-devel donde makepkg existe (issue #12). El YAML solo llama al script, sin
+# verificaciones duplicadas; en un runner sin makepkg el script mantiene su skip con aviso.
 name: check
-on: [push, pull_request]
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -10,7 +14,15 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    container: archlinux:base-devel
     steps:
+      # archlinux:base-devel no trae git: sin él actions/checkout cae al fallback REST que baja
+      # el árbol sin historial (misma lección que update-upstream.yml y ci.yml).
+      - name: Install git, python and shellcheck
+        run: |
+          set -Eeuo pipefail
+          pacman -Syu --noconfirm --needed git python shellcheck
+
       - uses: actions/checkout@v4
 
       - name: Verificar la plantilla
