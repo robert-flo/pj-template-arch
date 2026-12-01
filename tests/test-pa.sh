@@ -36,10 +36,21 @@ PKG
 printf '#!/usr/bin/env bash\nset -euo pipefail\ncd "$(dirname "$0")/.."\n[ -f PKGBUILD ] || exit 1\necho ok\n' > "$h/tests/test-demo.sh"
 chmod +x "$h/tests/test-demo.sh"
 
+# El hijo real versiona .SRCINFO: el arnés lo genera como lo haría su maintainer. Hallazgo de run
+# real (46561901370): sin él, la aserción PKGBUILD/.SRCINFO del check en modo hijo no tiene contra
+# qué comparar y cae en el primer entorno con makepkg (el local sin makepkg se la salta).
+source "$T/tests/lib.sh"
+if command -v makepkg >/dev/null 2>&1; then
+  makepkg_srcinfo "$h" > "$h/.SRCINFO" \
+    && ok "el arnés lleva .SRCINFO como un hijo real" || mal "no pude generar el .SRCINFO del arnés"
+else
+  ok "sin makepkg el arnés nace sin .SRCINFO (el check del hijo salta esa aserción)"
+fi
+
 if (cd "$h" && PJ_TEMPLATE_DIR="$T" PA_VENV_SOLO=1 ./pa > "$tmp/pa.log" 2>&1); then
   ok "./pa genera de punta a punta con el venv"
 else
-  tail -20 "$tmp/pa.log"; mal "./pa falló (PA_VENV_SOLO=1)"
+  tail -60 "$tmp/pa.log"; mal "./pa falló (PA_VENV_SOLO=1)"
 fi
 [ -x "$h/.pa/venv/bin/python" ] && ok "el venv queda en .pa/venv del hijo" || mal "no quedó venv en .pa/venv"
 grep -q 'UPSTREAM_REPO: "robert-flo/demo"' "$h/.github/workflows/update-upstream.yml" \
@@ -51,11 +62,11 @@ if (cd "$h" && PJ_TEMPLATE_DIR="$T" ./pa sync > "$tmp/sync.log" 2>&1); then
   [ "$actual" = "$esperado" ] && ok "pa sync sube template_ref al HEAD de la plantilla" \
     || mal "pa sync dejó template_ref en ${actual:-<vacío>}, esperaba $esperado"
 else
-  tail -20 "$tmp/sync.log"; mal "./pa sync falló"
+  tail -60 "$tmp/sync.log"; mal "./pa sync falló"
 fi
 if (cd "$h" && PJ_TEMPLATE_DIR="$T" ./pa check > "$tmp/check.log" 2>&1); then
   ok "./pa check pasa de punta a punta"
 else
-  tail -20 "$tmp/check.log"; mal "./pa check falló en el hijo"
+  tail -60 "$tmp/check.log"; mal "./pa check falló en el hijo"
 fi
 [ "$fallas" -eq 0 ] && echo "test-pa: todo bien" || { echo "test-pa: $fallas fallas"; exit 1; }

@@ -33,6 +33,14 @@ for f in t.glob(".github/workflows/*.yml"):
     yaml.safe_load(f.read_text())
 PYEOF
 
+# El contenedor del CI monta el workspace con el uid del runner host y corre como root: git
+# se lo niega ("dubious ownership") y los tests pierden el SHA del checkout. Solo bajo root.
+if [ "$(id -u)" = 0 ] && command -v git >/dev/null 2>&1; then
+  git config --global --add safe.directory "$T"
+fi
+
+source "$T/tests/lib.sh"
+
 if [ "$DEP" = 1 ]; then
   # ---- Modo hijo: ./pa check corre acá ----
   gen >/dev/null || { mal "generar.py falló"; echo "check: $fallas fallas"; exit 1; }
@@ -42,7 +50,7 @@ if [ "$DEP" = 1 ]; then
   for f in scripts/*.sh tests/*.sh; do bash -n "$f" || mal "sintaxis de $f"; done; ok "sintaxis bash del hijo"
   sc="$(shellcheck -S warning scripts/*.sh tests/*.sh 2>&1)" && ok "shellcheck del hijo (warning)" || { echo "$sc"; mal "shellcheck del hijo"; }
   if command -v makepkg >/dev/null 2>&1; then
-    makepkg --printsrcinfo > "$tmp/generated.SRCINFO" && diff -u .SRCINFO "$tmp/generated.SRCINFO" \
+    makepkg_srcinfo "$R" > "$tmp/generated.SRCINFO" && diff -u .SRCINFO "$tmp/generated.SRCINFO" \
       && ok ".SRCINFO coincide con makepkg --printsrcinfo" || mal ".SRCINFO difiere de makepkg --printsrcinfo"
   else
     echo "aviso makepkg no está en el PATH: salto la comparación PKGBUILD/.SRCINFO"
@@ -60,14 +68,13 @@ if [ "$DEP" = 1 ]; then
 else
   # ---- Modo plantilla: hijo de prueba de punta a punta ----
   export TPL_ROOT="$T"
-  source "$T/tests/lib.sh"
   h="$tmp/hijo"
   armar_hijo "$h" && ok "hijo de prueba genera" || mal "el hijo de prueba no genera"
   if [ -x "$h/pa" ] && [ -x "$h/scripts/check_upstream.sh" ]; then ok "los ejecutables del hijo quedan ejecutables"; else mal "permisos de ejecución perdidos en la generación"; fi
   for f in "$h"/scripts/*.sh "$h"/tests/*.sh; do bash -n "$f" || mal "sintaxis de $f"; done; ok "sintaxis bash del hijo de prueba"
   sc="$(shellcheck -S warning "$h"/scripts/*.sh "$h"/tests/*.sh 2>&1)" && ok "shellcheck del hijo de prueba (warning)" || { echo "$sc"; mal "shellcheck del hijo de prueba"; }
   if command -v makepkg >/dev/null 2>&1; then
-    (cd "$h" && makepkg --printsrcinfo > "$tmp/generated.SRCINFO" && diff -u "$h/.SRCINFO" "$tmp/generated.SRCINFO" >/dev/null) \
+    makepkg_srcinfo "$h" > "$tmp/generated.SRCINFO" && diff -u "$h/.SRCINFO" "$tmp/generated.SRCINFO" >/dev/null \
       && ok ".SRCINFO del hijo de prueba coincide con makepkg --printsrcinfo" || mal ".SRCINFO del hijo de prueba difiere"
   else
     echo "aviso makepkg no está en el PATH: salto la comparación PKGBUILD/.SRCINFO"
@@ -80,6 +87,7 @@ bash "$T/tests/test-generar.sh" || fallas=$((fallas+1))
 bash "$T/tests/test-rechazos.sh" || fallas=$((fallas+1))
 bash "$T/tests/test-update-local.sh" || fallas=$((fallas+1))
 bash "$T/tests/test-publicar.sh" || fallas=$((fallas+1))
+bash "$T/tests/test-check-ci.sh" || fallas=$((fallas+1))
 # test-pa y test-sync corren ./pa check, que volvería a llamar a check.sh: PA_TEST=1 rompe la recursión.
 [ "${PA_TEST:-0}" = 1 ] || bash "$T/tests/test-pa.sh" || fallas=$((fallas+1))
 [ "${PA_TEST:-0}" = 1 ] || bash "$T/tests/test-sync.sh" || fallas=$((fallas+1))

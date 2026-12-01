@@ -3,6 +3,23 @@
 # ejemplo, PKGBUILD mínimo y una prueba de paquete) y corre generar.py sobre él.
 # La usan scripts/check.sh, tests/test-generar.sh y tests/test-rechazos.sh; TPL_ROOT y PY tienen
 # que estar definidos antes del source.
+# makepkg se niega a correr como root (el contenedor del CI corre como root): la aserción
+# PKGBUILD/.SRCINFO corre como el usuario builder, igual que update-upstream.yml. Sin makepkg no
+# corre nada: el caller decide (el skip con aviso vive en scripts/check.sh, entorno local).
+makepkg_srcinfo() { # $1 = directorio con PKGBUILD; imprime el .SRCINFO
+  local d="$1"
+  if [ "$(id -u)" = 0 ]; then
+    id builder >/dev/null 2>&1 || useradd --create-home builder
+    chown builder:builder "$d"
+    # El mktemp del caller suele ser 700 de root: builder necesita atravesar hasta $d.
+    p="$(dirname "$d")"
+    while [ "$p" != "/" ]; do chmod o+x "$p" 2>/dev/null || true; p="$(dirname "$p")"; done
+    su builder --shell /bin/bash --command "cd '$d' && makepkg --printsrcinfo"
+  else
+    (cd "$d" && makepkg --printsrcinfo)
+  fi
+}
+
 armar_hijo() { # $1 = raíz del hijo de prueba
   local h="$1"
   rm -rf "$h"; mkdir -p "$h/tests"
@@ -38,5 +55,5 @@ echo 'ok   paquete.yml y PKGBUILD presentes'
 TST
   chmod +x "$h/tests/test-demo.sh"
   PJ_RAIZ="$h" "$PY" "$TPL_ROOT/scripts/generar.py" >/dev/null || return 1
-  if command -v makepkg >/dev/null 2>&1; then (cd "$h" && makepkg --printsrcinfo > .SRCINFO); fi
+  if command -v makepkg >/dev/null 2>&1; then makepkg_srcinfo "$h" > "$h/.SRCINFO"; fi
 }
