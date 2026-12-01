@@ -2,7 +2,7 @@
 
 Estado: aprobado por Luis (2026-11-30), flujo /to-spec
 Fecha: 2026-11-30
-Vocabulario: GLOSARY.md y ADRs 0001-0005 del repo (ya escritos en PR #1).
+Vocabulario: GLOSSARY.md y ADRs 0001-0005 del repo (ya escritos en PR #1).
 
 ## Problema
 

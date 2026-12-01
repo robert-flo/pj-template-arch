@@ -1,0 +1,4 @@
+# La plantilla vive en .pa/ cuando corre desde acá (scripts/py.sh) y en los hijos.
+/.pa/
+__pycache__/
+*.pyc
