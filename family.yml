@@ -15,7 +15,7 @@ hijos:
   - repo: robert-flo/ravn-sessionizer-arch
     activo: false
   - repo: robert-flo/ravn-webapps-arch
-    activo: false
+    activo: true # migración piloto (T6, issue #14)
   - repo: robert-flo/ravn-home-niri-arch
     activo: false
   - repo: robert-flo/ravn-home-common-arch
