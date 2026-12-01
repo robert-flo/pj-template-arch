@@ -68,7 +68,6 @@ main() {
   require_command jq
   require_command curl
   require_command sha256sum
-  [[ -f "$PKGBUILD_PATH" ]] || die "missing PKGBUILD: $PKGBUILD_PATH"
 
   # GitHub releases can lag behind tags (v1.1.0/v1.1.1 existed before any
   # release), so resolve the highest stable tag instead of releases/latest.
@@ -89,6 +88,9 @@ main() {
     write_output sin_tags true
     return 0
   fi
+  # Con tags el hijo sí necesita su PKGBUILD para comparar y actualizar; sin él es
+  # un hijo incompleto y el run muere con el error claro (issue #15).
+  [[ -f "$PKGBUILD_PATH" ]] || die "missing PKGBUILD: $PKGBUILD_PATH"
   [[ $upstream_tag =~ ^v([0-9]+([.][0-9]+)*)$ ]] \
     || die "no stable vN.N tag found in upstream: ${upstream_tag:-<empty>}"
   upstream_version="${BASH_REMATCH[1]}"
