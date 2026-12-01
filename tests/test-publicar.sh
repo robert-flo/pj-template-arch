@@ -143,9 +143,12 @@ for s in 'scripts/publicar.sh' 'pacman -U' 'secrets.SSH_DEPLOY_KEY' 'secrets.GPG
   grep -qF "$s" "$WF" || die "update-upstream.yml no referencia $s"
 done
 usados="$(grep -o 'secrets\.[A-Za-z_]*' "$WF" | sort -u)"
-[ "$usados" = "$(printf 'secrets.GPG_PASSPHRASE\nsecrets.GPG_PRIVATE_KEY\nsecrets.SSH_DEPLOY_KEY')" ] \
-  || die "update-upstream.yml referencia secretos que no son los 3 del runbook: $usados"
-echo 'ok   update-upstream.yml: install-test y exactamente los 3 secretos del runbook'
+# Los 3 del runbook más PJ_TEMPLATE_TOKEN: la fuente privada de un hijo (ravn-home-common)
+# da 404 anónimo en el archive del tag y el github.token no cruza repos, así que el check
+# necesita el PAT con fallback (hallazgo de la migración, issue #15).
+[ "$usados" = "$(printf 'secrets.GPG_PASSPHRASE\nsecrets.GPG_PRIVATE_KEY\nsecrets.PJ_TEMPLATE_TOKEN\nsecrets.SSH_DEPLOY_KEY')" ] \
+  || die "update-upstream.yml referencia secretos que no son los 3 del runbook más PJ_TEMPLATE_TOKEN: $usados"
+echo 'ok   update-upstream.yml: install-test y exactamente los 3 secretos del runbook más PJ_TEMPLATE_TOKEN'
 
 # 6. publicar.sh es ejecutable en la plantilla y trae el toolkit y el canal por su nombre.
 [ -x "$PUB" ] || die "publicar.sh no es ejecutable en la plantilla"

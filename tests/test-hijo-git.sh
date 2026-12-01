@@ -41,6 +41,16 @@ grep -q 'pacman -Syu --noconfirm --needed git shellcheck jq' "$T/plantillas/hijo
   && ok "el ci.yml del hijo instala jq para los tests que corren check_upstream.sh" \
   || mal "el ci.yml del hijo no instala jq"
 
+# Las fuentes privadas de un hijo (ravn-home-common) dan 404 anónimo en el archive del tag
+# y el github.token no cruza repos: el check usa el PAT del runbook con fallback y el curl
+# del check_upstream lleva el token cuando existe (hallazgo de la migración, issue #15).
+grep -q 'GH_TOKEN: ${{ secrets.PJ_TEMPLATE_TOKEN || github.token }}' "$T/plantillas/hijo/workflows/update-upstream.yml" \
+  && ok "el check del hijo usa el PAT del runbook con fallback al github.token" \
+  || mal "el check del hijo no tiene el fallback de GH_TOKEN"
+grep -q 'Authorization: Bearer ${GH_TOKEN}' "$T/plantillas/hijo/scripts/check_upstream.sh" \
+  && ok "el curl del check lleva el token cuando existe" \
+  || mal "el curl del check no usa el token"
+
 # Un archivo suelto versionado: el check lo rechaza como siempre.
 git -C "$h" checkout -q HEAD -- . 2>/dev/null; echo notas > "$h/notas.md"
 git -C "$h" add notas.md && git -C "$h" commit -qm suelto

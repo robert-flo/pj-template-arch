@@ -1,24 +1,25 @@
 # Hijos de pj-template-arch en modo dependencia. notify-children.yml avisa a los ACTIVOS cuando
 # cambia la plantilla (template-paths.txt); los dormidos quedan listos para su migración (T6/T7).
-# Todos duermen por ahora: rf-arch porque su fuente (robert-flo/rf) todavía no existe, y los
-# demás hasta migrar su contenido actual a la plantilla. El flag activo es el único que decide:
+# Activos: los ocho hijos con fuente real (tandas 1 y 2 del issue #15). rf-arch queda dormido
+# porque su fuente (robert-flo/rf) todavía no existe y sin PKGBUILD ni tests no puede pasar los
+# gates del modo hijo. El flag activo es el único que decide:
 # el dispatch solo sale a los activos y el resumen anota el resto.
 hijos:
   - repo: robert-flo/pj-domina-rf-git-setup-arch
-    activo: false
+    activo: true
   - repo: robert-flo/ravn-trio-arch
     activo: true
   - repo: robert-flo/ravn-git-bare-clone-arch
     activo: true
   - repo: robert-flo/pj-domina-rf-shared_dir-arch
-    activo: false
+    activo: true
   - repo: robert-flo/ravn-sessionizer-arch
-    activo: false
+    activo: true
   - repo: robert-flo/ravn-webapps-arch
     activo: true # migración piloto (T6, issue #14)
   - repo: robert-flo/ravn-home-niri-arch
-    activo: false
+    activo: true
   - repo: robert-flo/ravn-home-common-arch
-    activo: false
+    activo: true
   - repo: robert-flo/rf-arch
     activo: false
