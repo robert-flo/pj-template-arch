@@ -57,8 +57,9 @@ YML
 # ---- notify-children.sh --dry-run con family.yml real: lista y sale 0 ----
 if out="$(bash "$T/scripts/notify-children.sh" --dry-run "$tpl_sha" main)"; then
   n="$(printf '%s' "$out" | grep -c 'dormido (activo: false)')"
-  [ "$n" -eq 9 ] && printf '%s' "$out" | grep -q "Resumen: 9 hijos, 0 activos, 9 dormidos" \
-    && ok "dry-run lista los 9 hijos de family.yml y sale 0 (todos dormidos por ahora)" \
+  [ "$n" -eq 8 ] && printf '%s' "$out" | grep -q "Resumen: 9 hijos, 1 activos, 8 dormidos" \
+    && printf '%s' "$out" | grep -qF "ravn-webapps-arch: despacharía pj-template-sync" \
+    && ok "dry-run lista family.yml: ravn-webapps-arch activo (piloto) y 8 dormidos" \
     || mal "dry-run de family.yml real: $n dormidos listados"
 else
   mal "dry-run de notify-children falló"

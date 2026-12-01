@@ -34,9 +34,11 @@ for f in t.glob(".github/workflows/*.yml"):
 PYEOF
 
 # El contenedor del CI monta el workspace con el uid del runner host y corre como root: git
-# se lo niega ("dubious ownership") y los tests pierden el SHA del checkout. Solo bajo root.
+# se lo niega ("dubious ownership") y los tests pierden el SHA del checkout. El hijo también:
+# ./pa check y pj-sync corren git dentro de su repo. Solo bajo root.
 if [ "$(id -u)" = 0 ] && command -v git >/dev/null 2>&1; then
   git config --global --add safe.directory "$T"
+  git config --global --add safe.directory "$R"
 fi
 
 source "$T/tests/lib.sh"
@@ -55,16 +57,26 @@ if [ "$DEP" = 1 ]; then
   else
     echo "aviso makepkg no está en el PATH: salto la comparación PKGBUILD/.SRCINFO"
   fi
-  # El hijo versiona solo lo suyo: los 6 archivos (más extras de paquete.yml y tests/).
+  # El hijo versiona lo suyo (los 6, más extras de paquete.yml y tests/) y también los generados:
+  # el cron, el CI y el dispatch del hijo viven en esos archivos y GitHub solo corre lo
+  # versionado (piloto T6, issue #14). La deriva de un generado editado a mano la corrige el PR
+  # de sync, que regenera y muestra el diff; acá no se adivina.
   extras="$("$PY" -c 'import yaml;print("\n".join((yaml.safe_load(open("paquete.yml")) or {}).get("extras") or []))' 2>/dev/null || true)"
   permitidos=$'paquete.yml\nPKGBUILD\n.SRCINFO\nREADME.md\nAGENTS.md'
   [ -n "$extras" ] && permitidos+=$'\n'"$extras"
+  generados="$(grep -vE '^[[:space:]]*(#|$)' "$T/template-paths.txt")"
+  excl=()
+  while IFS= read -r g; do [ -n "$g" ] && excl+=(":(exclude)$g"); done <<< "$generados"
   # El hijo de prueba no es repo git: sin matches, grep devolvería 1 y pipefail mataría el check.
-  extra="$({ git ls-files 2>/dev/null || true; } | { grep -v '^tests/' || true; } | LC_ALL=C sort | LC_ALL=C comm -23 - <(printf '%s' "$permitidos" | LC_ALL=C sort))"
-  [ -z "$extra" ] && ok "el hijo versiona solo sus archivos" || mal "archivos versionados que debería generar la plantilla: $(echo $extra)"
-  for f in Makefile pa .gitignore .github/workflows/update-upstream.yml .github/workflows/ci.yml .github/workflows/pj-template.yml; do
-    git ls-files --error-unmatch "$f" >/dev/null 2>&1 && mal "$f es generado y no debe versionarse"
-  done
+  extra="$({ git ls-files -- . "${excl[@]}" 2>/dev/null || true; } | { grep -v '^tests/' || true; } | LC_ALL=C sort | LC_ALL=C comm -23 - <(printf '%s' "$permitidos" | LC_ALL=C sort))"
+  [ -z "$extra" ] && ok "el hijo versiona solo sus archivos y los generados de la plantilla" || mal "archivos versionados que debería generar la plantilla: $(echo $extra)"
+  if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    while IFS= read -r g; do
+      [ -n "$g" ] || continue
+      git ls-files --error-unmatch "$g" >/dev/null 2>&1 \
+        || mal "$g es generado por la plantilla y debe estar versionado en el hijo"
+    done <<< "$generados"
+  fi
 else
   # ---- Modo plantilla: hijo de prueba de punta a punta ----
   export TPL_ROOT="$T"
@@ -91,7 +103,9 @@ bash "$T/tests/test-deriva.sh" || fallas=$((fallas+1))
 bash "$T/tests/test-vigilar.sh" || fallas=$((fallas+1))
 bash "$T/tests/test-check-ci.sh" || fallas=$((fallas+1))
 # test-pa y test-sync corren ./pa check, que volvería a llamar a check.sh: PA_TEST=1 rompe la recursión.
+# test-hijo-git llama a check.sh directo por la misma razón.
 [ "${PA_TEST:-0}" = 1 ] || bash "$T/tests/test-pa.sh" || fallas=$((fallas+1))
 [ "${PA_TEST:-0}" = 1 ] || bash "$T/tests/test-sync.sh" || fallas=$((fallas+1))
+[ "${PA_TEST:-0}" = 1 ] || bash "$T/tests/test-hijo-git.sh" || fallas=$((fallas+1))
 
 [ "$fallas" -eq 0 ] && echo "check: todo bien" || { echo "check: $fallas fallas"; exit 1; }

@@ -9,11 +9,14 @@ antes de tocar nada. Los términos están en `GLOSSARY.md`.
 ## Qué es
 
 - Una plantilla para la familia `*-arch` en **modo dependencia**, igual que pj-template para los
-  tríos: el hijo versiona solo 6 archivos (`paquete.yml`, `PKGBUILD`, `.SRCINFO`, `tests/`,
+  tríos: el hijo escribe a mano solo 6 archivos (`paquete.yml`, `PKGBUILD`, `.SRCINFO`, `tests/`,
   `README.md`, `AGENTS.md`) y todo lo demás lo genera `./pa` desde esta plantilla al SHA de
   `template_ref`: `Makefile`, `scripts/` (`check_upstream.sh`, `update_package.sh`,
-  `update-local.sh`), `.gitignore`, `.github/workflows/update-upstream.yml`, `ci.yml` y el caller
-  `pj-template.yml`. La lista exacta vive en `template-paths.txt`.
+  `update-local.sh`, `publicar.sh`), `.gitignore`, `.github/workflows/update-upstream.yml`,
+  `ci.yml` y el caller `pj-template.yml`. La lista exacta vive en `template-paths.txt`. Los
+  generados también quedan versionados en el repo del hijo: el cron, el CI y el dispatch viven
+  ahí y GitHub solo corre lo versionado (T6, issue #14). No se editan a mano; el PR de sync los
+  repone y su diff es la revisión de deriva.
 - `paquete.yml` (validado por [schema/paquete.schema.json](schema/paquete.schema.json)) lleva los
   datos del hijo: `pkgname`, `fuente` (`owner/repo`), `canal` (default `stable`), `template_ref`
   (SHA de 40 hex) y `extras` opcional. Sin claves de más. `molde` y `pj-template-arch` son nombres
