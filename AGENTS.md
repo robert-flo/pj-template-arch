@@ -1,0 +1,55 @@
+# AGENTS.md — pj-template-arch
+
+Plantilla independiente de la familia `-arch` de Roberto: empaqueta herramientas propias para el
+canal `stable` de [omarchy-personal]. Copia la cadena de distribución de pj-template y la adapta a
+Arch (decisión en [docs/adr/0001](docs/adr/0001-arquitectura-pj-template-arch.md)). Si sos un
+agente trabajando en este repo, leé esto, el spec (`docs/spec-pj-template-arch.md`) y los ADRs
+antes de tocar nada. Los términos están en `GLOSSARY.md`.
+
+## Qué es
+
+- Una plantilla para la familia `*-arch` en **modo dependencia**, igual que pj-template para los
+  tríos: el hijo versiona solo 6 archivos (`paquete.yml`, `PKGBUILD`, `.SRCINFO`, `tests/`,
+  `README.md`, `AGENTS.md`) y todo lo demás lo genera `./pa` desde esta plantilla al SHA de
+  `template_ref`: `Makefile`, `scripts/` (`check_upstream.sh`, `update_package.sh`,
+  `update-local.sh`), `.gitignore`, `.github/workflows/update-upstream.yml`, `ci.yml` y el caller
+  `pj-template.yml`. La lista exacta vive en `template-paths.txt`.
+- `paquete.yml` (validado por [schema/paquete.schema.json](schema/paquete.schema.json)) lleva los
+  datos del hijo: `pkgname`, `fuente` (`owner/repo`), `canal` (default `stable`), `template_ref`
+  (SHA de 40 hex) y `extras` opcional. Sin claves de más. `molde` y `pj-template-arch` son nombres
+  reservados: generar falla si el hijo los carga.
+- El Makefile y los scripts no llevan valores del hijo (leen `paquete.yml` o son genéricos), así
+  que la regeneración reproduce lo generado byte a byte. Los únicos valores sustituidos van en
+  `update-upstream.yml` (la fuente y el pkgname).
+- `update-upstream.yml` generado es el estilo de ravn-webapps-arch (check + build + commit), sin
+  publicación: la publicación al canal stable dentro del mismo run llega con T3 (issue #11).
+- El caller `pj-template.yml` referencia el workflow reutilizable `pj-sync.yml`, que llega con T2
+  (issue #10). **Hasta que T2 esté mergeada en main no crear hijos**: el job sync no puede cargar
+  y el workflow entero queda rojo.
+- `vigilar-hijos.yml`, `scripts/deriva.sh`, `family.yml` y `notify-children.yml` llegan con sus
+  tickets (ADR 0005); acá no están todavía.
+
+## Cómo correr
+
+- En un hijo: `./pa` genera; `./pa check` genera y verifica; `./pa sync` sube `template_ref` al
+  último main de pj-template-arch, regenera y corre check (sin commit: revisá y commiteá);
+  `./pa listo` = pull + generar + check. Atajos: `make sync`, `make listo`, `make check` y
+  `make all` (clean + update-upstream + build + install, el target de todos los días).
+- En esta plantilla: `bash scripts/check.sh` — arma un hijo de prueba de punta a punta (paquete.yml
+  de ejemplo, PKGBUILD mínimo), genera y verifica bash -n, shellcheck -S warning, la consistencia
+  PKGBUILD/.SRCINFO con `makepkg --printsrcinfo` (sin makepkg avisa y salta) y los rechazos
+  negativos. Es lo mismo que corre [check.yml](.github/workflows/check.yml).
+- Python: `scripts/py.sh` resuelve un python con PyYAML y jsonschema (arma el venv en `.pa/venv`
+  si hace falta; nunca instala nada en el sistema).
+
+## Cómo cambiar el template
+
+- `scripts/`, `plantillas/`, `schema/`, `template-paths.txt` o workflows: PR a este repo. Al
+  mergear a `main`, `notify-children.yml` (T2) avisa a los hijos de `family.yml` y cada uno
+  recibe su PR de sync con check.
+- Antes de cada PR: `bash scripts/check.sh` limpio.
+
+## Git
+
+Identidad `Roberto Flores <25asab015@ujmd.edu.sv>`, `git pull --rebase --autostash` antes de
+empujar, nunca `--force`, todo por PR con squash y `--match-head-commit`.

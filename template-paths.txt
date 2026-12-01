@@ -1,0 +1,10 @@
+# Rutas que manda robert-flo/pj-template-arch: scripts/generar.py las escribe en cada hijo con
+# paquete.yml sustituido y notify-children.yml (T2, issue #10) usa esta lista como filtro de paths.
+# Lo que no está acá (paquete.yml, PKGBUILD, .SRCINFO, tests/, README.md, AGENTS.md) es del hijo.
+Makefile
+pa
+scripts
+.gitignore
+.github/workflows/update-upstream.yml
+.github/workflows/ci.yml
+.github/workflows/pj-template.yml
