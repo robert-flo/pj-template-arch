@@ -34,9 +34,11 @@ for f in t.glob(".github/workflows/*.yml"):
 PYEOF
 
 # El contenedor del CI monta el workspace con el uid del runner host y corre como root: git
-# se lo niega ("dubious ownership") y los tests pierden el SHA del checkout. Solo bajo root.
+# se lo niega ("dubious ownership") y los tests pierden el SHA del checkout. El hijo también:
+# ./pa check y pj-sync corren git dentro de su repo. Solo bajo root.
 if [ "$(id -u)" = 0 ] && command -v git >/dev/null 2>&1; then
   git config --global --add safe.directory "$T"
+  git config --global --add safe.directory "$R"
 fi
 
 source "$T/tests/lib.sh"
