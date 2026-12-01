@@ -76,4 +76,25 @@ grep -q 'command -v makepkg' "$CHK" \
   && ok "el fallback sin makepkg sigue en check.sh" \
   || mal "check.sh perdió el fallback cuando makepkg no está"
 
+# 6. Hallazgos del run real del CI (run 46561224010): git dubious ownership en el contenedor y
+# el mktemp del caller intransitable para builder. Cada uno con su mutación.
+grep -q 'safe.directory' "$CHK" && grep -q 'id -u' "$CHK" \
+  && ok "check.sh marca el repo como safe.directory bajo root" \
+  || mal "check.sh no maneja el dubious ownership del contenedor (git le niega /__w a root)"
+sed '/safe.directory/d' "$CHK" >"$tmp/check-mutado.sh"
+if grep -q 'safe.directory' "$tmp/check-mutado.sh"; then
+  mal "la mutación de safe.directory no quitó la línea"
+else
+  ok "la aserción de safe.directory muerde (mutación sin la línea)"
+fi
+grep -q 'chmod o+x' "$LIB" \
+  && ok "makepkg_srcinfo deja atravesable el camino hasta el hijo" \
+  || mal "makepkg_srcinfo no abre el paso al mktemp del caller (cd Permission denied visto en CI)"
+sed '/chmod o+x/d' "$LIB" >"$tmp/lib-mutada.sh"
+if grep -q 'chmod o+x' "$tmp/lib-mutada.sh"; then
+  mal "la mutación de chmod o+x no quitó la línea"
+else
+  ok "la aserción de chmod o+x muerde (mutación sin la línea)"
+fi
+
 [ "$fallas" -eq 0 ] && echo 'test-check-ci: todo bien' || { echo "test-check-ci: $fallas fallas"; exit 1; }

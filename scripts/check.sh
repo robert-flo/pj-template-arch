@@ -33,6 +33,12 @@ for f in t.glob(".github/workflows/*.yml"):
     yaml.safe_load(f.read_text())
 PYEOF
 
+# El contenedor del CI monta el workspace con el uid del runner host y corre como root: git
+# se lo niega ("dubious ownership") y los tests pierden el SHA del checkout. Solo bajo root.
+if [ "$(id -u)" = 0 ] && command -v git >/dev/null 2>&1; then
+  git config --global --add safe.directory "$T"
+fi
+
 source "$T/tests/lib.sh"
 
 if [ "$DEP" = 1 ]; then

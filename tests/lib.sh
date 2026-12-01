@@ -11,6 +11,9 @@ makepkg_srcinfo() { # $1 = directorio con PKGBUILD; imprime el .SRCINFO
   if [ "$(id -u)" = 0 ]; then
     id builder >/dev/null 2>&1 || useradd --create-home builder
     chown builder:builder "$d"
+    # El mktemp del caller suele ser 700 de root: builder necesita atravesar hasta $d.
+    p="$(dirname "$d")"
+    while [ "$p" != "/" ]; do chmod o+x "$p" 2>/dev/null || true; p="$(dirname "$p")"; done
     su builder --shell /bin/bash --command "cd '$d' && makepkg --printsrcinfo"
   else
     (cd "$d" && makepkg --printsrcinfo)
