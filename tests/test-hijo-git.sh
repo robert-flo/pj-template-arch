@@ -58,4 +58,37 @@ out="$(dep)" && mal "el check aceptó un archivo suelto versionado" \
   || echo "$out" | grep -q "archivos versionados que debería generar la plantilla" \
     && ok "el check rechaza archivos sueltos versionados" || mal "el check no marcó el suelto: $out"
 
+# ---- Hijo dormido (rf-arch mientras su fuente no tiene tags): el check pasa con avisos ----
+# Hallazgo de la migración (issue #15): sin PKGBUILD ni tests/ el check no debe morir por
+# glob vacío ni exigir la comparación con makepkg; lo que sí existe se verifica igual.
+hd="$tmp/hijo-dormido"
+armar_hijo "$hd" >/dev/null || mal "no pude armar el hijo dormido"
+(cd "$hd" && git init -q -b main && rm -rf PKGBUILD .SRCINFO tests && git add -A && git commit -qm dormido)
+out="$(cd "$hd" && PA_TEST=1 PJ_RAIZ="$hd" PY="$PY" bash "$T/scripts/check.sh" 2>&1)"
+[ "$?" -eq 0 ] && echo "$out" | grep -q "el hijo no tiene tests/ todavía" \
+  && ok "el check pasa en un hijo dormido sin PKGBUILD ni tests (con avisos)" \
+  || mal "el check no tolera al hijo dormido: $out"
+# La tolerancia no apaga el shellcheck de lo que existe: un script roto en el dormido sigue muriendo.
+printf 'if true; then\n' > "$hd/scripts/roto.sh"
+git -C "$hd" add -A && git -C "$hd" commit -qm roto
+out="$(cd "$hd" && PA_TEST=1 PJ_RAIZ="$hd" PY="$PY" bash "$T/scripts/check.sh" 2>&1)" \
+  && mal "el check toleró un script roto en el hijo dormido" \
+  || echo "$out" | grep -q "shellcheck del hijo\|sintaxis" \
+    && ok "la tolerancia del dormido no apaga el check de scripts" || mal "el dormido roto no murió por shellcheck: $out"
+
+# El ci.yml generado lleva las mismas guardas: PKGBUILD y tests opcionales con aviso, y la
+# aserción muerde (mutación sin la guarda).
+for g in "hijo sin PKGBUILD todavía" "hijo sin tests todavía" "if [[ -f PKGBUILD && -f .SRCINFO ]]; then"; do
+  grep -qF -- "$g" "$T/plantillas/hijo/workflows/ci.yml" \
+    && ok "el ci.yml del hijo tiene la guarda: $g" \
+    || mal "el ci.yml del hijo no tiene la guarda: $g"
+done
+# Mutación por número de línea: la guarda makepkg desaparece y la aserción debe notarlo.
+ln_guarda="$(grep -nF -- 'if [[ -f PKGBUILD && -f .SRCINFO ]]; then' "$T/plantillas/hijo/workflows/ci.yml" | head -1 | cut -d: -f1)"
+[ -n "$ln_guarda" ] || mal "no encontré la línea de la guarda en el ci.yml"
+sed "${ln_guarda}s/.*/if false; then/" "$T/plantillas/hijo/workflows/ci.yml" > "$tmp/mutado.yml"
+grep -qF -- 'if [[ -f PKGBUILD && -f .SRCINFO ]]; then' "$tmp/mutado.yml" \
+  && mal "la mutación del ci.yml no cambió el archivo" \
+  || ok "la aserción de la guarda makepkg muerde con su mutación"
+
 [ "$fallas" -eq 0 ] && echo "test-hijo-git: todo bien" || { echo "test-hijo-git: $fallas fallas"; exit 1; }

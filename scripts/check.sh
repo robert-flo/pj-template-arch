@@ -49,13 +49,24 @@ if [ "$DEP" = 1 ]; then
   snap(){ find . -path ./.git -prune -o -path ./.pa -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum; }
   a="$(snap)"; gen >/dev/null; b="$(snap)"
   [ "$a" = "$b" ] && ok "generar es idempotente en el hijo" || { mal "generar cambió archivos en la segunda corrida"; diff <(echo "$a") <(echo "$b") || true; }
-  for f in scripts/*.sh tests/*.sh; do bash -n "$f" || mal "sintaxis de $f"; done; ok "sintaxis bash del hijo"
-  sc="$(shellcheck -S warning scripts/*.sh tests/*.sh 2>&1)" && ok "shellcheck del hijo (warning)" || { echo "$sc"; mal "shellcheck del hijo"; }
-  if command -v makepkg >/dev/null 2>&1; then
+  # Hijo dormido (rf-arch mientras su fuente no tiene tags): sin tests/ no hay nada que
+  # verificar de tests y sin PKGBUILD no hay comparación con makepkg; aviso y sigo con lo
+  # que sí existe (hallazgo de la migración, issue #15).
+  if compgen -G 'tests/*.sh' >/dev/null; then
+    for f in scripts/*.sh tests/*.sh; do bash -n "$f" || mal "sintaxis de $f"; done; ok "sintaxis bash del hijo"
+    sc="$(shellcheck -S warning scripts/*.sh tests/*.sh 2>&1)" && ok "shellcheck del hijo (warning)" || { echo "$sc"; mal "shellcheck del hijo"; }
+  else
+    echo "aviso el hijo no tiene tests/ todavía (dormido): salto la sintaxis y el shellcheck de tests"
+    for f in scripts/*.sh; do bash -n "$f" || mal "sintaxis de $f"; done; ok "sintaxis bash del hijo"
+    sc="$(shellcheck -S warning scripts/*.sh 2>&1)" && ok "shellcheck del hijo (warning)" || { echo "$sc"; mal "shellcheck del hijo"; }
+  fi
+  if ! command -v makepkg >/dev/null 2>&1; then
+    echo "aviso makepkg no está en el PATH: salto la comparación PKGBUILD/.SRCINFO"
+  elif [[ ! -f PKGBUILD ]]; then
+    echo "aviso el hijo no tiene PKGBUILD todavía (fuente sin tags): salto la comparación PKGBUILD/.SRCINFO"
+  else
     makepkg_srcinfo "$R" > "$tmp/generated.SRCINFO" && diff -u .SRCINFO "$tmp/generated.SRCINFO" \
       && ok ".SRCINFO coincide con makepkg --printsrcinfo" || mal ".SRCINFO difiere de makepkg --printsrcinfo"
-  else
-    echo "aviso makepkg no está en el PATH: salto la comparación PKGBUILD/.SRCINFO"
   fi
   # El hijo versiona lo suyo (los 6, más extras de paquete.yml y tests/) y también los generados:
   # el cron, el CI y el dispatch del hijo viven en esos archivos y GitHub solo corre lo
