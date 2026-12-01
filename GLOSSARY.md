@@ -2,7 +2,7 @@
 
 Términos de pj-template-arch y de su familia de hijos `-arch`. Se acumula entre tareas.
 
-- **modo dependencia** — El hijo versiona solo sus archivos (paquete.yml, PKGBUILD, .SRCINFO, tests/, README.md, AGENTS.md); todo lo demás lo trae `./pa` desde pj-template-arch al SHA de `template_ref`.
+- **modo dependencia** — El hijo versiona su paquete (paquete.yml, PKGBUILD, .SRCINFO, tests/, README.md, AGENTS.md) y, desde la decisión de T6 (ADR-0006, PR #24), también los generados: Makefile, scripts/, update-upstream.yml, ci.yml y el caller de sync. `./pa` los regenera desde pj-template-arch al SHA de `template_ref` y el check exige que estén sin deriva.
 - **template_ref** — SHA completo de pj-template-arch declarado en paquete.yml; lo sube el PR de sync.
 - **paquete.yml** — El único archivo de datos que llenás a mano en el hijo: pkgname, repo fuente, canal, extras, template_ref. Mismo patrón que proyecto.yml en pj-template; lo valida `schema/paquete.schema.json`.
 - **generar** — Lo que hace `./pa` en el hijo: escribe Makefile, scripts/ y workflows, parametrizados con paquete.yml.
@@ -23,3 +23,4 @@ Términos de pj-template-arch y de su familia de hijos `-arch`. Se acumula entre
 - **runbook de secretos** — `docs/runbook-secrets-empaquetado-arch.md` de pj-template: 3 secretos por hijo (SSH_DEPLOY_KEY nuevo por repo; GPG_PRIVATE_KEY y GPG_PASSPHRASE copiados con el script maestro del workstation; nunca exportar del keyring local).
 - **deriva** — Porcentaje de archivos del hijo idénticos a lo que generaría la plantilla actual; `make deriva` y vigilar-hijos lo miden.
 - **hijo de prueba** — Hijo efímero que arma check.yml para verificar la generación de punta a punta.
+- **nuevo-hijo** — Comando previsto en ADR-0004 para dar de alta un hijo nuevo (`make nuevo-hijo P=<paquete>`); todavía sin implementar en la plantilla.

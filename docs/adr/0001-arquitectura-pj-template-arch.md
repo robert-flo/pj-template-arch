@@ -27,3 +27,4 @@ pj-template-arch es una **plantilla independiente** para la familia `*-arch`: no
 - Un cambio del pipeline se hace una vez en pj-template-arch y baja a los 9 hijos por PR de sync con check.
 - Cada hijo queda en ~6 archivos versionados; el diff de un PR del hijo es solo lo que escribió Roberto.
 - La divergencia actual (formas, versionado, publicación) se elimina por migración, no por excepciones en la plantilla.
+- La decisión de T6 (generados versionados en el hijo; el check exige cero deriva) está en [ADR-0006](0006-generados-versionados-decision-de-t6.md) y supersede parcialmente la línea de «~6 archivos versionados» de arriba.
