@@ -1,0 +1,17 @@
+# CI de la propia plantilla: el mismo check.sh que corre Luis a mano (schema, hijo de prueba
+# de punta a punta, rechazos negativos, bash -n, shellcheck y .SRCINFO; sin makepkg, el runner
+# de GitHub avisa y salta esa comparación).
+name: check
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verificar la plantilla
+        run: bash scripts/check.sh

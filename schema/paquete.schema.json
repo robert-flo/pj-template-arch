@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/robert-flo/pj-template-arch/schema/paquete.schema.json",
+  "title": "paquete.yml de un hijo -arch de pj-template-arch",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "pkgname",
+    "fuente",
+    "template_ref"
+  ],
+  "properties": {
+    "pkgname": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "description": "Nombre del paquete Arch (en los hijos actuales, el nombre del repo fuente; p. ej. ravn-webapps)."
+    },
+    "fuente": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$",
+      "description": "owner/repo que publica los tags estables vN.N (p. ej. robert-flo/ravn-webapps)."
+    },
+    "canal": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "default": "stable",
+      "description": "Canal de publicación en omarchy-personal-repo. La publicación llega con T3 (issue #11); el esquema la valida desde ya."
+    },
+    "template_ref": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "SHA completo de robert-flo/pj-template-arch que usa este hijo (modo dependencia)."
+    },
+    "extras": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "Archivos a mano propios del hijo, además de los 6, que ./pa no genera ni toca (./pa check no los borra ni los revisa).",
+      "items": {
+        "type": "string",
+        "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[A-Za-z0-9._/-]+$",
+        "not": {
+          "anyOf": [
+            {
+              "enum": [
+                "paquete.yml",
+                "PKGBUILD",
+                ".SRCINFO",
+                "README.md",
+                "AGENTS.md",
+                "pa",
+                "Makefile",
+                ".gitignore"
+              ]
+            },
+            {
+              "pattern": "^(tests|scripts|\\.github)(/|$)"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

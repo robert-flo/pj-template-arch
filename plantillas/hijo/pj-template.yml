@@ -1,0 +1,33 @@
+# Lo manda robert-flo/pj-template-arch (plantillas/hijo/pj-template.yml); no lo edites en el hijo.
+# - pull_request / push: `./pa check` (trae pj-template-arch al SHA de template_ref y verifica todo).
+# - schedule / workflow_dispatch / repository_dispatch: job sync — sube template_ref al último main
+#   de pj-template-arch por PR (el PR corre el check de arriba). El workflow reutilizable
+#   pj-sync.yml llega con T2 (issue #10): hasta que esté mergeado, este job no puede cargar y
+#   ningún hijo debe existir todavía.
+# Secreto: PJ_TEMPLATE_TOKEN (ver AGENTS.md de pj-template-arch).
+name: pj-template-arch
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+  repository_dispatch:
+    types: [pj-template-arch-updated]
+  schedule:
+    - cron: "43 11 * * *"   # 05:43 en El Salvador
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./pa check
+        env:
+          PJ_TEMPLATE_TOKEN: ${{ secrets.PJ_TEMPLATE_TOKEN }}
+  sync:
+    if: github.event_name != 'pull_request' && github.event_name != 'push'
+    uses: robert-flo/pj-template-arch/.github/workflows/pj-sync.yml@main
+    secrets:
+      PJ_TEMPLATE_TOKEN: ${{ secrets.PJ_TEMPLATE_TOKEN }}
