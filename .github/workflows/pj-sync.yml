@@ -1,0 +1,45 @@
+# Workflow reutilizable de robert-flo/pj-template-arch. Lo llama el caller pj-template.yml de cada hijo.
+# Sube `template_ref` de paquete.yml al SHA indicado (el del payload del dispatch, o main), regenera
+# con ./pa y abre el PR de sync; el PR corre ./pa check (job check del caller).
+# Secreto requerido en el repo que llama: PJ_TEMPLATE_TOKEN (PAT fine-grained con Contents: read/write
+# sobre el hijo: empujar la rama de sync y abrir el PR exigen ese permiso).
+name: pj-sync (reutilizable)
+on:
+  workflow_call:
+    inputs:
+      template_ref:
+        type: string
+        default: main
+    secrets:
+      PJ_TEMPLATE_TOKEN:
+        required: true
+permissions:
+  contents: read
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.PJ_TEMPLATE_TOKEN }}
+          fetch-depth: 0
+      - name: Checkout pj-template-arch
+        if: github.repository != 'robert-flo/pj-template-arch'
+        uses: actions/checkout@v4
+        with:
+          repository: robert-flo/pj-template-arch
+          ref: ${{ inputs.template_ref }}
+          token: ${{ secrets.PJ_TEMPLATE_TOKEN }}
+          path: .pa-sync/tpl
+      - name: Sincronizar
+        env:
+          PJ_TEMPLATE_TOKEN: ${{ secrets.PJ_TEMPLATE_TOKEN }}
+        run: |
+          tpl=.pa-sync/tpl; [ -d "$tpl" ] || tpl=.
+          bash "$tpl/scripts/ci-sync.sh" "$tpl"
+          cp "$tpl/scripts/ci-pr.sh" "$RUNNER_TEMP/ci-pr.sh"
+          rm -rf .pa-sync
+      - name: Abrir PR si hay cambios
+        env:
+          GH_TOKEN: ${{ secrets.PJ_TEMPLATE_TOKEN }}
+        run: bash "$RUNNER_TEMP/ci-pr.sh"
