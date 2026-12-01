@@ -39,7 +39,7 @@ chmod +x "$h/tests/test-demo.sh"
 if (cd "$h" && PJ_TEMPLATE_DIR="$T" PA_VENV_SOLO=1 ./pa > "$tmp/pa.log" 2>&1); then
   ok "./pa genera de punta a punta con el venv"
 else
-  tail -20 "$tmp/pa.log"; mal "./pa falló (PA_VENV_SOLO=1)"
+  tail -60 "$tmp/pa.log"; mal "./pa falló (PA_VENV_SOLO=1)"
 fi
 [ -x "$h/.pa/venv/bin/python" ] && ok "el venv queda en .pa/venv del hijo" || mal "no quedó venv en .pa/venv"
 grep -q 'UPSTREAM_REPO: "robert-flo/demo"' "$h/.github/workflows/update-upstream.yml" \
@@ -51,11 +51,11 @@ if (cd "$h" && PJ_TEMPLATE_DIR="$T" ./pa sync > "$tmp/sync.log" 2>&1); then
   [ "$actual" = "$esperado" ] && ok "pa sync sube template_ref al HEAD de la plantilla" \
     || mal "pa sync dejó template_ref en ${actual:-<vacío>}, esperaba $esperado"
 else
-  tail -20 "$tmp/sync.log"; mal "./pa sync falló"
+  tail -60 "$tmp/sync.log"; mal "./pa sync falló"
 fi
 if (cd "$h" && PJ_TEMPLATE_DIR="$T" ./pa check > "$tmp/check.log" 2>&1); then
   ok "./pa check pasa de punta a punta"
 else
-  tail -20 "$tmp/check.log"; mal "./pa check falló en el hijo"
+  tail -60 "$tmp/check.log"; mal "./pa check falló en el hijo"
 fi
 [ "$fallas" -eq 0 ] && echo "test-pa: todo bien" || { echo "test-pa: $fallas fallas"; exit 1; }
