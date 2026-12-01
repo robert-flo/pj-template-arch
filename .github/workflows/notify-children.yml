@@ -1,0 +1,41 @@
+# Solo en pj-template-arch. Cuando cambia algo que la plantilla manda a los hijos (las rutas de
+# template-paths.txt) o la lista de hijos, avisa a cada hijo ACTIVO de family.yml con
+# repository_dispatch (event pj-template-sync, payload template_ref y rama); el caller del hijo
+# corre pj-sync y abre el PR allá. Los dormidos (activo: false) van al resumen y quedan para su
+# migración (T6/T7). La lógica vive en scripts/notify-children.sh (--dry-run la prueba sin tocar nada).
+# Secreto requerido en pj-template-arch: PJ_TEMPLATE_TOKEN (PAT fine-grained con Contents: read/write
+# sobre los hijos; repository_dispatch exige ese permiso).
+name: notify-children
+on:
+  push:
+    branches: [main]
+    paths:
+      - "plantillas/**"
+      - "schema/**"
+      - "scripts/**"
+      - "template-paths.txt"
+      - ".github/workflows/pj-sync.yml"
+      - ".github/workflows/notify-children.yml"
+      - "family.yml"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Solo listar qué despacharía, sin despachar"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Avisar a los hijos activos
+        env:
+          GH_TOKEN: ${{ secrets.PJ_TEMPLATE_TOKEN }}
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            bash scripts/notify-children.sh --dry-run
+          else
+            bash scripts/notify-children.sh
+          fi

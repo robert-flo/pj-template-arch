@@ -23,11 +23,14 @@ antes de tocar nada. Los términos están en `GLOSSARY.md`.
   `update-upstream.yml` (la fuente y el pkgname).
 - `update-upstream.yml` generado es el estilo de ravn-webapps-arch (check + build + commit), sin
   publicación: la publicación al canal stable dentro del mismo run llega con T3 (issue #11).
-- El caller `pj-template.yml` referencia el workflow reutilizable `pj-sync.yml`, que llega con T2
-  (issue #10). **Hasta que T2 esté mergeada en main no crear hijos**: el job sync no puede cargar
-  y el workflow entero queda rojo.
-- `vigilar-hijos.yml`, `scripts/deriva.sh`, `family.yml` y `notify-children.yml` llegan con sus
-  tickets (ADR 0005); acá no están todavía.
+- El caller `pj-template.yml` referencia el workflow reutilizable `pj-sync.yml` (T2, issue #10):
+  en repository_dispatch (pj-template-sync) sube template_ref al SHA del payload con
+  `scripts/ci-sync.sh` y abre el PR con `scripts/ci-pr.sh`. Para que el sync funcione, Roberto
+  carga el secreto `PJ_TEMPLATE_TOKEN` a mano en la plantilla y en cada hijo; `family.yml` lista
+  los hijos y su flag `activo` (todos dormidos hasta migrarlos, T6/T7).
+- `vigilar-hijos.yml` y `scripts/deriva.sh` llegan con sus tickets (ADR 0005); acá no están
+  todavía. `notify-children.yml` y `family.yml` sí: avisar a los hijos activos cuando cambia la
+  plantilla es cosa de `scripts/notify-children.sh` (`--dry-run` lo prueba sin despachar).
 
 ## Cómo correr
 
