@@ -15,7 +15,7 @@ armar_hijo "$h" || { echo "FALLA el hijo de prueba no genera"; exit 1; }
 
 # 1. El hijo de prueba queda con TODO lo que template-paths.txt manda (los directorios expandidos
 #    a sus archivos) y nada de más: todo hallazgo de un run real va a esta lista antes del PR.
-esperadas=$'.github/workflows/ci.yml\n.github/workflows/pj-template.yml\n.github/workflows/update-upstream.yml\n.gitignore\nMakefile\npa\nscripts/check_upstream.sh\nscripts/update-local.sh\nscripts/update_package.sh'
+esperadas=$'.github/workflows/ci.yml\n.github/workflows/pj-template.yml\n.github/workflows/update-upstream.yml\n.gitignore\nMakefile\npa\nscripts/check_upstream.sh\nscripts/publicar.sh\nscripts/update-local.sh\nscripts/update_package.sh'
 dadas="$(cat "$h/.pa/generados.txt" | LC_ALL=C sort)"
 [ "$esperadas" = "$dadas" ] && ok "generados.txt lista exactamente lo que template-paths.txt manda" || mal "generados.txt difiere de template-paths.txt expandido: $(diff <(echo "$esperadas") <(echo "$dadas"))"
 while IFS= read -r e; do

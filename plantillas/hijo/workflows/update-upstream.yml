@@ -1,7 +1,9 @@
 # Lo manda robert-flo/pj-template-arch (plantillas/hijo/workflows/update-upstream.yml); no lo
 # edites en el hijo: ./pa lo regenera con la fuente y el pkgname de paquete.yml.
-# T1: estilo ravn-webapps-arch (check + build + commit), sin publicación. La publicación al canal
-# stable dentro del mismo run llega con T3 (issue #11).
+# T3 (issue #11): ciclo completo, el único driver es el cron 25 6 * * *: check + update + build +
+# install-test + artifact + commit, y solo si el cron encontró un cambio, publicación al canal de
+# paquete.yml en omarchy-personal-repo con scripts/publicar.sh (toolkit de omarchy-pkgs). El
+# workflow_dispatch repite todo menos publicar: a mano nunca sale al canal.
 name: Update package from upstream release
 
 on:
@@ -21,7 +23,7 @@ env:
 
 jobs:
   update:
-    name: Check, build, and record package update
+    name: Check, build, install-test, and publish the package
     runs-on: ubuntu-latest
     container:
       image: archlinux:base-devel
@@ -43,7 +45,8 @@ jobs:
       - name: Install automation tooling
         run: |
           set -Eeuo pipefail
-          pacman -Syu --noconfirm --needed curl github-cli jq
+          # rclone/gnupg/openssh los pide scripts/publicar.sh; solo se usan en el run del cron.
+          pacman -Syu --noconfirm --needed curl github-cli jq rclone gnupg openssh
 
       - name: "Check latest stable release of {{pkgname}}"
         id: check
@@ -56,7 +59,12 @@ jobs:
 
       - name: Report unchanged package
         if: steps.check.outputs.changed != 'true'
-        run: echo "PKGBUILD already matches upstream ${{ steps.check.outputs.upstream_tag }}."
+        run: |
+          if [ "${{ steps.check.outputs.sin_tags }}" = "true" ]; then
+            echo "La fuente no tiene tags estables todavía: nada que actualizar ni publicar."
+          else
+            echo "PKGBUILD already matches upstream ${{ steps.check.outputs.upstream_tag }}."
+          fi
 
       - name: Update PKGBUILD
         if: steps.check.outputs.changed == 'true'
@@ -89,6 +97,20 @@ jobs:
           su builder --shell /bin/bash --command \
             "cd '$GITHUB_WORKSPACE' && makepkg --force --nodeps --noconfirm"
 
+      - name: Install-test the built package
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          set -Eeuo pipefail
+          pkg_files=( ./*.pkg.tar.zst )
+          if (( ${#pkg_files[@]} != 1 )) || [[ ! -e "${pkg_files[0]}" ]]; then
+            echo "esperaba exactamente un .pkg.tar.zst construido" >&2
+            exit 1
+          fi
+          # makepkg construyó --nodeps: herdr y sus pares viven en [omarchy-personal], no en los
+          # repos oficiales. Instalar igual y verificar el registro de pacman, como el patrón.
+          pacman -U --noconfirm --nodeps --nodeps "${pkg_files[0]}"
+          pacman -Q "{{pkgname}}"
+
       - name: Upload package artifact
         if: steps.check.outputs.changed == 'true'
         uses: actions/upload-artifact@v4
@@ -119,3 +141,16 @@ jobs:
               commit -m "chore: update package to v${PKGVER}-${PKGREL}"
           git -C "$GITHUB_WORKSPACE" pull --rebase origin "$GITHUB_REF_NAME"
           git -C "$GITHUB_WORKSPACE" push origin "HEAD:$GITHUB_REF_NAME"
+
+      - name: Publish to the package channel
+        # Solo el cron publica (issue #11): workflow_dispatch compila, instala y sube el artifact,
+        # pero la publicación al canal nunca corre a mano. La aserción estática de
+        # tests/test-publicar.sh mira esta condición exacta.
+        if: steps.check.outputs.changed == 'true' && github.event_name == 'schedule'
+        env:
+          SSH_DEPLOY_KEY: ${{ secrets.SSH_DEPLOY_KEY }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          set -Eeuo pipefail
+          scripts/publicar.sh ./*.pkg.tar.zst

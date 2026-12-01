@@ -9,6 +9,7 @@ set -Eeuo pipefail
 
 PKGBUILD_PATH="${PKGBUILD_PATH:-PKGBUILD}"
 OUTPUT_FILE="${GITHUB_OUTPUT:-}"
+SUMMARY_FILE="${GITHUB_STEP_SUMMARY:-}"
 
 download_dir=""
 
@@ -56,6 +57,7 @@ write_output() {
 main() {
   local upstream_repo upstream_tag upstream_version archive_url
   local current_pkgver current_checksum archive_checksum changed
+  local sin_tags=""
   local archive_path
 
   upstream_repo="${UPSTREAM_REPO:-$(fuente_de_paquete)}"
@@ -70,12 +72,23 @@ main() {
 
   # GitHub releases can lag behind tags (v1.1.0/v1.1.1 existed before any
   # release), so resolve the highest stable tag instead of releases/latest.
+  # Una fuente sin tags ni releases (el caso de rf-arch mientras su repo no
+  # existe) no mata el run: aviso en el resumen y exit 0 (issue #11).
   upstream_tag="$(
-    gh api "repos/$UPSTREAM_REPO/tags" --jq '.[].name' \
+    gh api "repos/$UPSTREAM_REPO/tags" --jq '.[].name' 2>/dev/null \
       | grep -E '^v[0-9]+([.][0-9]+)*$' \
       | sort -V \
       | tail -n 1
-  )"
+  )" || sin_tags=true
+  if [[ -n "${sin_tags:-}" ]]; then
+    local aviso
+    aviso="$UPSTREAM_REPO no tiene tags estables vN.N todavía (o no se pudo leer la fuente): nada que actualizar ni publicar"
+    printf 'AVISO: %s\n' "$aviso" >&2
+    [[ -z "$SUMMARY_FILE" ]] || printf 'AVISO: %s\n' "$aviso" >> "$SUMMARY_FILE"
+    write_output changed false
+    write_output sin_tags true
+    return 0
+  fi
   [[ $upstream_tag =~ ^v([0-9]+([.][0-9]+)*)$ ]] \
     || die "no stable vN.N tag found in upstream: ${upstream_tag:-<empty>}"
   upstream_version="${BASH_REMATCH[1]}"

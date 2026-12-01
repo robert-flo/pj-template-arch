@@ -21,8 +21,10 @@ antes de tocar nada. Los términos están en `GLOSSARY.md`.
 - El Makefile y los scripts no llevan valores del hijo (leen `paquete.yml` o son genéricos), así
   que la regeneración reproduce lo generado byte a byte. Los únicos valores sustituidos van en
   `update-upstream.yml` (la fuente y el pkgname).
-- `update-upstream.yml` generado es el estilo de ravn-webapps-arch (check + build + commit), sin
-  publicación: la publicación al canal stable dentro del mismo run llega con T3 (issue #11).
+- `update-upstream.yml` generado es el estilo de ravn-webapps-arch completado con la publicación
+  (T3, issue #11): el cron diario `25 6 * * *` es el único driver y hace check + update + build +
+  install-test + artifact + commit; solo si encontró un cambio, publica en el canal de paquete.yml
+  (sección de abajo).
 - El caller `pj-template.yml` referencia el workflow reutilizable `pj-sync.yml` (T2, issue #10):
   en repository_dispatch (pj-template-sync) sube template_ref al SHA del payload con
   `scripts/ci-sync.sh` y abre el PR con `scripts/ci-pr.sh`. Para que el sync funcione, Roberto
@@ -44,6 +46,27 @@ antes de tocar nada. Los términos están en `GLOSSARY.md`.
   negativos. Es lo mismo que corre [check.yml](.github/workflows/check.yml).
 - Python: `scripts/py.sh` resuelve un python con PyYAML y jsonschema (arma el venv en `.pa/venv`
   si hace falta; nunca instala nada en el sistema).
+
+## Ciclo update → build → publicar del hijo
+
+El cron diario `25 6 * * *` de `update-upstream.yml` es el único driver: `check_upstream.sh`
+(resuelve el último tag estable vN.N de la `fuente` de paquete.yml) → `update_package.sh`
+(pkgver/pkgrel/sha256) → build como builder → install-test (`pacman -U` + `pacman -Q`) →
+artifact → commit/push. Solo si el cron encontró un cambio, `publicar.sh` agrega el paquete al
+canal de paquete.yml en omarchy-personal-repo (gh-pages) con el toolkit de omarchy-pkgs
+(`bin/publish-artifact`) y deja el canal firmado con GPG: firmas armor de `omarchy.db` y
+`omarchy.files` y sus aliases `omarchy-personal.*` (pacman consume `[omarchy-personal]`, no
+`[omarchy]`). Re-publicar una versión que el canal ya sirve es un skip verde. El
+`workflow_dispatch` repite todo menos publicar: a mano nunca sale al canal. Una fuente sin tags
+ni releases (el caso de rf-arch mientras su repo no exista) termina el run con aviso en el
+resumen y exit 0.
+
+El hijo exige 3 secretos de publicación, que Roberto carga a mano siguiendo el runbook
+`pj-template/docs/runbook-secrets-empaquetado-arch.md` (ningún paso los prueba): `SSH_DEPLOY_KEY`
+(deploy key con write sobre omarchy-personal-repo), `GPG_PRIVATE_KEY` y `GPG_PASSPHRASE` (llave
+de firma del canal). Dos reglas del runbook que no se negocian: los secretos `*-arch` nunca
+corren contra un repo `HR-*` y el PAT no se exporta (el push al canal va con la deploy key y
+todo lo demás usa `github.token`).
 
 ## Cómo cambiar el template
 
