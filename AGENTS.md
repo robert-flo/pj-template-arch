@@ -60,7 +60,7 @@ canal de paquete.yml en omarchy-personal-repo (gh-pages) con el toolkit de omarc
 (`bin/publish-artifact`) y deja el canal firmado con GPG: firmas armor de `omarchy.db` y
 `omarchy.files` y sus aliases `omarchy-personal.*` (pacman consume `[omarchy-personal]`, no
 `[omarchy]`). Re-publicar una versión que el canal ya sirve es un skip verde. El
-`workflow_dispatch` repite todo menos publicar: a mano nunca sale al canal. Una fuente sin tags
+`workflow_dispatch` no publica por defecto: con `publish=true` publica, con `force=true` recompila y sube `pkgrel` aunque upstream no cambie, y `channel` elige un canal alternativo (p. ej. `testing`). Una fuente sin tags
 ni releases (el caso de rf-arch mientras su repo no exista) termina el run con aviso en el
 resumen y exit 0.
 
