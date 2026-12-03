@@ -127,16 +127,22 @@ grep -q 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' "$CAS
 grep -q '^pkgver=1.1.0$' "$out" && grep -q '^pkgrel=1$' "$out" || die "faltan salidas de update_package.sh"
 echo 'ok   update_package.sh dry-run: pkgver, pkgrel y checksum actualizados con salidas'
 
-# 4. Estático: el paso de publicación está gated al cron, y la aserción muerde (mutación).
-gate_ok() { # $1 = workflow; 0 si el paso de publicación exige schedule y un cambio real
-  grep -qF "steps.check.outputs.changed == 'true' && github.event_name == 'schedule'" "$1"
+# 4. Estático: la publicación exige cron o inputs.publish, y la aserción muerde (mutación).
+gate_ok() { # $1 = workflow; 0 si el paso de publicación exige cron/publish y un build real
+  grep -qF "(github.event_name == 'schedule' || inputs.publish) && (steps.check.outputs.changed == 'true' || inputs.force)" "$1"
 }
-gate_ok "$WF" || die "update-upstream.yml: el paso de publicación no está gated al cron"
-sed "s/ && github.event_name == 'schedule'//" "$WF" >"$CASE_DIR/mutado.yml"
+gate_ok "$WF" || die "update-upstream.yml: el paso de publicación no está gated al cron/publish"
+sed "s/(github.event_name == 'schedule' || inputs.publish) && //" "$WF" >"$CASE_DIR/mutado.yml"
 if gate_ok "$CASE_DIR/mutado.yml"; then
   die "la aserción del gate no muerde: pasó con el workflow mutado"
 fi
-echo 'ok   la publicación solo corre en schedule (aserción probada con su mutación)'
+for input in publish force channel; do
+  grep -qE "^      $input:" "$WF" || die "update-upstream.yml no declara el input $input"
+done
+grep -A3 '^      publish:' "$WF" | grep -q 'default: false' || die "publish debe ser false por defecto"
+grep -A3 '^      force:' "$WF" | grep -q 'default: false' || die "force debe ser false por defecto"
+grep -q 'CANAL:-' "$PUB" || die "publicar.sh no respeta el override CANAL"
+echo 'ok   la publicación corre en cron o con publish, con force y canal opcionales'
 
 # 5. Estático: el workflow referencia scripts/publicar.sh, hace install-test y solo los 3 secretos.
 for s in 'scripts/publicar.sh' 'pacman -U' 'secrets.SSH_DEPLOY_KEY' 'secrets.GPG_PRIVATE_KEY' 'secrets.GPG_PASSPHRASE'; do
