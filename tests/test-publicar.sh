@@ -217,8 +217,6 @@ if [[ "\${1:-}" == "clone" ]]; then
   dest="\${args[-1]}"
   url="\${args[-2]}"
   "$REAL_MKDIR" -p "\$dest"
-  # publicar.sh escribe la deploy key en \$dir/ssh sin mkdir; el harness lo deja listo
-  "$REAL_MKDIR" -p "\$(dirname "\$dest")/ssh"
   if [[ "\$url" == *omarchy-pkgs* ]]; then
     "$REAL_MKDIR" -p "\$dest/bin"
     cat >"\$dest/bin/publish-artifact" <<'PUBLISH'
