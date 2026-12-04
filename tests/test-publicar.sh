@@ -159,7 +159,7 @@ echo 'ok   update-upstream.yml: install-test y exactamente los 3 secretos del ru
 # 6. publicar.sh es ejecutable en la plantilla y trae el toolkit y el canal por su nombre.
 [ -x "$PUB" ] || die "publicar.sh no es ejecutable en la plantilla"
 for s in 'bin/publish-artifact' 'omarchy-personal-repo' 'omarchy-pkgs' 'omarchy-personal.db' \
-  '--detach-sign --armor' 'gh-pages'; do
+  '--detach-sign --armor' '--output' '.sig' 'gh-pages'; do
   grep -qF -e "$s" "$PUB" || die "publicar.sh no referencia $s"
 done
 echo 'ok   publicar.sh usa el toolkit de omarchy-pkgs y deja el canal firmado con aliases'
@@ -271,14 +271,14 @@ paquete_de_prueba "$CASE_DIR/work" con
     bash "$PUB" demo-1.0.0-1-any.pkg.tar.zst >/dev/null
 ) || true
 
-[[ -f $CASE_DIR/captured/omarchy.db.asc ]] || die "no se capturaron las firmas del canal"
+[[ -f $CASE_DIR/captured/omarchy.db.sig ]] || die "no se capturaron las firmas del canal"
 
 "$REAL_MKDIR" -m 700 "$CASE_DIR/verify"
 GNUPGHOME="$CASE_DIR/verify" gpg --batch --quiet --import \
   "$CASE_DIR/decoy.pub" "$CASE_DIR/canal.pub" >/dev/null 2>&1
 for f in omarchy.db omarchy.files omarchy-personal.db omarchy-personal.files; do
   st="$(GNUPGHOME="$CASE_DIR/verify" gpg --batch --status-fd 1 \
-    --verify "$CASE_DIR/captured/$f.asc" "$CASE_DIR/captured/$f" 2>/dev/null || true)"
+    --verify "$CASE_DIR/captured/$f.sig" "$CASE_DIR/captured/$f" 2>/dev/null || true)"
   sig="$(printf '%s\n' "$st" | awk '/^\[GNUPG:\] VALIDSIG /{print $3; exit}')"
   [[ $sig == "$FPR_CANAL" ]] || die \
     "firma de $f con $sig; esperaba la huella importada $FPR_CANAL (señuelo $FPR_DECOY)"
