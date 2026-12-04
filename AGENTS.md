@@ -52,7 +52,7 @@ antes de tocar nada. Los términos están en `GLOSSARY.md`.
 
 ## Ciclo update → build → publicar del hijo
 
-El cron diario `25 6 * * *` de `update-upstream.yml` es el único driver: `check_upstream.sh`
+El cron diario `25 6 * * *` de `update-upstream.yml` es el driver automático: `check_upstream.sh`
 (resuelve el último tag estable vN.N de la `fuente` de paquete.yml) → `update_package.sh`
 (pkgver/pkgrel/sha256) → build como builder → install-test (`pacman -U` + `pacman -Q`) →
 artifact → commit/push. Solo si el cron encontró un cambio, `publicar.sh` agrega el paquete al
@@ -63,6 +63,29 @@ canal de paquete.yml en omarchy-personal-repo (gh-pages) con el toolkit de omarc
 `workflow_dispatch` no publica por defecto: con `publish=true` publica, con `force=true` recompila y sube `pkgrel` aunque upstream no cambie, y `channel` elige un canal alternativo (p. ej. `testing`). Una fuente sin tags
 ni releases (el caso de rf-arch mientras su repo no exista) termina el run con aviso en el
 resumen y exit 0.
+
+### Iteración manual sin esperar al cron
+
+`workflow_dispatch` acepta `publish`, `force` y `channel` (opcionales; `publish` y `force` son
+`false` por defecto, así que un dispatch normal nunca toca el canal):
+
+```bash
+# Compilar y probar sin publicar (deja el paquete como artifact del run)
+gh workflow run update-upstream.yml -R robert-flo/<paquete>-arch
+
+# Publicar al canal de paquete.yml aunque upstream no haya cambiado
+gh workflow run update-upstream.yml -R robert-flo/<paquete>-arch \
+  -f publish=true -f force=true
+
+# Publicar a un canal de pruebas para iterar sin tocar stable
+gh workflow run update-upstream.yml -R robert-flo/<paquete>-arch \
+  -f publish=true -f channel=testing -f force=true
+```
+
+`force=true` ejecuta igual `update_package.sh`, que sube `pkgrel` cuando la versión de upstream no
+cambió; sin eso `publish-artifact` considera la versión ya publicada y no hace nada. `channel` se
+pasa como `CANAL` a `publicar.sh` y sobreescribe el de `paquete.yml`. La firma del canal se escribe
+siempre en `$f.sig` (pacman no lee `$f.asc`).
 
 El hijo exige 3 secretos de publicación, que Roberto carga a mano siguiendo el runbook
 `pj-template/docs/runbook-secrets-empaquetado-arch.md` (ningún paso los prueba): `SSH_DEPLOY_KEY`
