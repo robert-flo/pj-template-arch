@@ -30,7 +30,7 @@ PYEOF
 
 # 2. El YAML solo llama al script completo: sin verificaciones duplicadas.
 for s in 'shellcheck -S' 'bash -n scripts' 'makepkg --printsrcinfo' 'safe_load' 'py_compile'; do
-  if grep -v '^[[:space:]]*#' "$WF" | grep -qF "$s"; then mal "check.yml duplica la verificación del script: $s"; fi
+  if grep -qF "$s" < <(grep -v '^[[:space:]]*#' "$WF"); then mal "check.yml duplica la verificación del script: $s"; fi
 done
 grep -qF 'bash scripts/check.sh' "$WF" \
   && ok "check.yml llama a bash scripts/check.sh sin duplicar verificaciones" \

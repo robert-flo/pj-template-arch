@@ -42,7 +42,7 @@ printf '\n{{FOO}}\n' >> "$marca"
 if out="$(PJ_RAIZ="$h" "$PY" "$T/scripts/generar.py" 2>&1)"; then
   mal "generar aceptó plantilla con {{FOO}}"
 else
-  echo "$out" | grep -q 'marcadores sin reemplazar' \
+  grep -q 'marcadores sin reemplazar' <<< "$out" \
     && ok "generar rechaza marcador desconocido {{FOO}}" \
     || mal "generar falló pero sin mensaje de marcadores: $out"
 fi
