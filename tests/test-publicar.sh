@@ -139,8 +139,8 @@ fi
 for input in publish force channel; do
   grep -qE "^      $input:" "$WF" || die "update-upstream.yml no declara el input $input"
 done
-grep -A3 '^      publish:' "$WF" | grep -q 'default: false' || die "publish debe ser false por defecto"
-grep -A3 '^      force:' "$WF" | grep -q 'default: false' || die "force debe ser false por defecto"
+grep -q 'default: false' < <(grep -A3 '^      publish:' "$WF") || die "publish debe ser false por defecto"
+grep -q 'default: false' < <(grep -A3 '^      force:' "$WF") || die "force debe ser false por defecto"
 grep -q 'CANAL:-' "$PUB" || die "publicar.sh no respeta el override CANAL"
 echo 'ok   la publicación corre en cron o con publish, con force y canal opcionales'
 

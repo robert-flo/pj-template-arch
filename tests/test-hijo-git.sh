@@ -31,7 +31,7 @@ out="$(dep)" && ok "el hijo git con los generados versionados pasa el check" \
 # Un generado sin versionar en un repo git real: el check lo exige.
 git -C "$h" rm -q Makefile && git -C "$h" commit -qm "sin Makefile"
 out="$(dep)" && mal "el check aceptó un generado sin versionar" \
-  || echo "$out" | grep -q "Makefile es generado por la plantilla y debe estar versionado" \
+  || grep -q "Makefile es generado por la plantilla y debe estar versionado" <<< "$out" \
     && ok "el check exige versionar los generados" || mal "el check no dijo qué generado falta: $out"
 
 # check_upstream.sh exige jq (require_command) y el ci del hijo corre tests/*.sh, que lo
@@ -55,7 +55,7 @@ grep -q 'Authorization: Bearer ${GH_TOKEN}' "$T/plantillas/hijo/scripts/check_up
 git -C "$h" checkout -q HEAD -- . 2>/dev/null; echo notas > "$h/notas.md"
 git -C "$h" add notas.md && git -C "$h" commit -qm suelto
 out="$(dep)" && mal "el check aceptó un archivo suelto versionado" \
-  || echo "$out" | grep -q "archivos versionados que debería generar la plantilla" \
+  || grep -q "archivos versionados que debería generar la plantilla" <<< "$out" \
     && ok "el check rechaza archivos sueltos versionados" || mal "el check no marcó el suelto: $out"
 
 # ---- Hijo dormido (rf-arch mientras su fuente no tiene tags): el check pasa con avisos ----
@@ -65,7 +65,7 @@ hd="$tmp/hijo-dormido"
 armar_hijo "$hd" >/dev/null || mal "no pude armar el hijo dormido"
 (cd "$hd" && git init -q -b main && rm -rf PKGBUILD .SRCINFO tests && git add -A && git commit -qm dormido)
 out="$(cd "$hd" && PA_TEST=1 PJ_RAIZ="$hd" PY="$PY" bash "$T/scripts/check.sh" 2>&1)"
-[ "$?" -eq 0 ] && echo "$out" | grep -q "el hijo no tiene tests/ todavía" \
+[ "$?" -eq 0 ] && grep -q "el hijo no tiene tests/ todavía" <<< "$out" \
   && ok "el check pasa en un hijo dormido sin PKGBUILD ni tests (con avisos)" \
   || mal "el check no tolera al hijo dormido: $out"
 # La tolerancia no apaga el shellcheck de lo que existe: un script roto en el dormido sigue muriendo.
@@ -73,7 +73,7 @@ printf 'if true; then\n' > "$hd/scripts/roto.sh"
 git -C "$hd" add -A && git -C "$hd" commit -qm roto
 out="$(cd "$hd" && PA_TEST=1 PJ_RAIZ="$hd" PY="$PY" bash "$T/scripts/check.sh" 2>&1)" \
   && mal "el check toleró un script roto en el hijo dormido" \
-  || echo "$out" | grep -q "shellcheck del hijo\|sintaxis" \
+  || grep -q "shellcheck del hijo\|sintaxis" <<< "$out" \
     && ok "la tolerancia del dormido no apaga el check de scripts" || mal "el dormido roto no murió por shellcheck: $out"
 
 # El ci.yml generado lleva las mismas guardas: PKGBUILD y tests opcionales con aviso, y la

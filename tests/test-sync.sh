@@ -57,17 +57,17 @@ YML
 # ---- notify-children.sh --dry-run con family.yml real: lista y sale 0 ----
 if out="$(bash "$T/scripts/notify-children.sh" --dry-run "$tpl_sha" main)"; then
   n="$(printf '%s' "$out" | grep -c 'dormido (activo: false)')"
-  [ "$n" -eq 2 ] && printf '%s' "$out" | grep -q "Resumen: 10 hijos, 8 activos, 2 dormidos" \
-    && printf '%s' "$out" | grep -qF "ravn-webapps-arch: despacharía pj-template-sync" \
-    && printf '%s' "$out" | grep -qF "ravn-trio-arch: despacharía pj-template-sync" \
-    && printf '%s' "$out" | grep -qF "ravn-git-bare-clone-arch: despacharía pj-template-sync" \
-    && printf '%s' "$out" | grep -qF "ravn-sessionizer-arch: despacharía pj-template-sync" \
-    && printf '%s' "$out" | grep -qF "ravn-home-niri-arch: despacharía pj-template-sync" \
-    && printf '%s' "$out" | grep -qF "ravn-home-common-arch: despacharía pj-template-sync" \
-    && printf '%s' "$out" | grep -qF "pj-domina-rf-git-setup-arch: despacharía pj-template-sync" \
-    && printf '%s' "$out" | grep -qF "pj-domina-rf-shared_dir-arch: despacharía pj-template-sync" \
-    && printf '%s' "$out" | grep -qF "rf-arch: dormido (activo: false)" \
-    && printf '%s' "$out" | grep -qF "kaku-board-arch: dormido (activo: false)" \
+  [ "$n" -eq 2 ] && grep -q "Resumen: 10 hijos, 8 activos, 2 dormidos" <<< "$out" \
+    && grep -qF "ravn-webapps-arch: despacharía pj-template-sync" <<< "$out" \
+    && grep -qF "ravn-trio-arch: despacharía pj-template-sync" <<< "$out" \
+    && grep -qF "ravn-git-bare-clone-arch: despacharía pj-template-sync" <<< "$out" \
+    && grep -qF "ravn-sessionizer-arch: despacharía pj-template-sync" <<< "$out" \
+    && grep -qF "ravn-home-niri-arch: despacharía pj-template-sync" <<< "$out" \
+    && grep -qF "ravn-home-common-arch: despacharía pj-template-sync" <<< "$out" \
+    && grep -qF "pj-domina-rf-git-setup-arch: despacharía pj-template-sync" <<< "$out" \
+    && grep -qF "pj-domina-rf-shared_dir-arch: despacharía pj-template-sync" <<< "$out" \
+    && grep -qF "rf-arch: dormido (activo: false)" <<< "$out" \
+    && grep -qF "kaku-board-arch: dormido (activo: false)" <<< "$out" \
     && ok "dry-run lista family.yml: 8 activos y 2 dormidos (rf-arch y kaku-board-arch)" \
     || mal "dry-run de family.yml real: $n dormidos listados"
 else
@@ -78,8 +78,8 @@ fi
 export GH_STUB_LOG="$tmp/gh.log" PATH="$tmp/bin:$PATH"
 # dry-run con hijos activos de mentira: los activos se listan como despacho y los dormidos no.
 if out="$(FAMILY_YML="$tmp/fam.yml" bash "$T/scripts/notify-children.sh" --dry-run "$tpl_sha" main)"; then
-  printf '%s' "$out" | grep -qF "activo-arch: despacharía pj-template-sync (template_ref=$tpl_sha, rama=main)" \
-    && printf '%s' "$out" | grep -qF "dormido-arch: dormido" \
+  grep -qF "activo-arch: despacharía pj-template-sync (template_ref=$tpl_sha, rama=main)" <<< "$out" \
+    && grep -qF "dormido-arch: dormido" <<< "$out" \
     && ok "dry-run separa activos (despacharía) de dormidos" || mal "dry-run no separa activos de dormidos"
 else
   mal "dry-run con fam.yml de mentira falló"
@@ -94,11 +94,11 @@ grep -q "event_type=pj-template-sync" "$tmp/gh.log" && ok "evento pj-template-sy
 grep -q "client_payload\[template_ref\]=1111111111111111111111111111111111111111" "$tmp/gh.log" && ok "payload lleva template_ref" || mal "payload sin template_ref"
 grep -q "client_payload\[rama\]=rama_test" "$tmp/gh.log" && ok "payload lleva rama" || mal "payload sin rama"
 ! grep -q "dormido-arch/dispatches" "$tmp/gh.log" && ok "no despacha al dormido" || mal "despachó al dormido"
-printf '%s' "$out" | grep -q "dormido (activo: false)" && ok "el dormido va al resumen" || mal "el dormido no está en el resumen"
+grep -q "dormido (activo: false)" <<< "$out" && ok "el dormido va al resumen" || mal "el dormido no está en el resumen"
 
 # ---- despacho que falla: avisa y el run sigue ----
 if out="$(GH_STUB_DISPATCH_RC=1 FAMILY_YML="$tmp/fam.yml" bash "$T/scripts/notify-children.sh" "$tpl_sha" main)"; then
-  printf '%s' "$out" | grep -q "::warning::no pude despachar" && ok "falla de despacho avisa y no tumba el run" || mal "falla de despacho sin aviso"
+  grep -q "::warning::no pude despachar" <<< "$out" && ok "falla de despacho avisa y no tumba el run" || mal "falla de despacho sin aviso"
 else
   mal "notify-children se cayó con un despacho que falla"
 fi
@@ -155,7 +155,7 @@ if out="$(cd "$hg" && env -u GITHUB_ENV MENSAJE="chore(pj-template-arch): sync" 
       TITULO="pj-template-arch: sync" bash "$T/scripts/ci-pr.sh" 2>&1)"; then
   mal "ci-pr aceptó correr sin GITHUB_ENV"
 else
-  printf '%s' "$out" | grep -q 'GITHUB_ENV' \
+  grep -q 'GITHUB_ENV' <<< "$out" \
     && ok "ci-pr sin GITHUB_ENV sale !=0 mencionando GITHUB_ENV" \
     || mal "ci-pr sin GITHUB_ENV falló sin mencionar GITHUB_ENV: $out"
 fi
@@ -163,7 +163,7 @@ if out="$(cd "$hg" && GITHUB_ENV='' MENSAJE="chore(pj-template-arch): sync" \
       TITULO="pj-template-arch: sync" bash "$T/scripts/ci-pr.sh" 2>&1)"; then
   mal "ci-pr aceptó GITHUB_ENV vacío"
 else
-  printf '%s' "$out" | grep -q 'GITHUB_ENV' \
+  grep -q 'GITHUB_ENV' <<< "$out" \
     && ok "ci-pr con GITHUB_ENV vacío sale !=0 mencionando GITHUB_ENV" \
     || mal "ci-pr GITHUB_ENV vacío falló sin mencionar GITHUB_ENV: $out"
 fi
