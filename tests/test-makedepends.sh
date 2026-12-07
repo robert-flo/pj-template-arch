@@ -93,7 +93,7 @@ STUB
 cat > "$tmp/bin/uname" <<'STUB'
 #!/usr/bin/env bash
 if [ "${1:-}" = "-m" ]; then
-  echo "${TEST_ARCH:-x86_64}"
+  echo "x86_64"
 else
   /usr/bin/uname "$@"
 fi
@@ -105,8 +105,7 @@ run_step() { # $1 = directorio de trabajo, $2 = archivo de log de pacman
   rm -f "$log"
   (
     cd "$dir" || exit
-    PATH="$tmp/bin:$PATH" TEST_ARCH="${TEST_ARCH:-x86_64}" PACMAN_LOG="$log" \
-      bash "$step_script"
+    PATH="$tmp/bin:$PATH" PACMAN_LOG="$log" bash "$step_script"
   )
 }
 
@@ -118,7 +117,7 @@ pkgname=kaku-board-test
 pkgver=0.1.0
 pkgrel=1
 pkgdesc='Paquete compilado de prueba'
-arch=('x86_64')
+arch=('x86_64' 'aarch64')
 url='https://github.com/kaku-app/kaku-board'
 license=('MIT')
 depends=('gtk4' 'omarchy-personal-tool')
@@ -143,6 +142,7 @@ pkgbase = kaku-board-test
 	pkgrel = 1
 	url = https://github.com/kaku-app/kaku-board
 	arch = x86_64
+	arch = aarch64
 	license = MIT
 	checkdepends = bats
 	makedepends = rust
@@ -185,6 +185,7 @@ pkgbase = only-arch
 	pkgver = 1.0.0
 	pkgrel = 1
 	arch = x86_64
+	arch = aarch64
 	makedepends_x86_64 = libadwaita>=1.5
 	makedepends_aarch64 = other-arch-pkg
 
