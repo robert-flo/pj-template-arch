@@ -57,7 +57,7 @@ YML
 # ---- notify-children.sh --dry-run con family.yml real: lista y sale 0 ----
 if out="$(bash "$T/scripts/notify-children.sh" --dry-run "$tpl_sha" main)"; then
   n="$(printf '%s' "$out" | grep -c 'dormido (activo: false)')"
-  [ "$n" -eq 1 ] && printf '%s' "$out" | grep -q "Resumen: 9 hijos, 8 activos, 1 dormido" \
+  [ "$n" -eq 2 ] && printf '%s' "$out" | grep -q "Resumen: 10 hijos, 8 activos, 2 dormidos" \
     && printf '%s' "$out" | grep -qF "ravn-webapps-arch: despacharía pj-template-sync" \
     && printf '%s' "$out" | grep -qF "ravn-trio-arch: despacharía pj-template-sync" \
     && printf '%s' "$out" | grep -qF "ravn-git-bare-clone-arch: despacharía pj-template-sync" \
@@ -67,7 +67,8 @@ if out="$(bash "$T/scripts/notify-children.sh" --dry-run "$tpl_sha" main)"; then
     && printf '%s' "$out" | grep -qF "pj-domina-rf-git-setup-arch: despacharía pj-template-sync" \
     && printf '%s' "$out" | grep -qF "pj-domina-rf-shared_dir-arch: despacharía pj-template-sync" \
     && printf '%s' "$out" | grep -qF "rf-arch: dormido (activo: false)" \
-    && ok "dry-run lista family.yml: 8 activos y rf-arch dormido (issue #15, tandas 1 y 2)" \
+    && printf '%s' "$out" | grep -qF "kaku-board-arch: dormido (activo: false)" \
+    && ok "dry-run lista family.yml: 8 activos y 2 dormidos (rf-arch y kaku-board-arch)" \
     || mal "dry-run de family.yml real: $n dormidos listados"
 else
   mal "dry-run de notify-children falló"
