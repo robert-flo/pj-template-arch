@@ -28,3 +28,8 @@ hijos:
   # evitando falsos fallos de vigilancia hasta esa carga manual.
   - repo: robert-flo/kaku-board-arch
     activo: false
+  # Pasa a activo: true cuando Roberto cargue los 3 secretos del runbook
+  # (SSH_DEPLOY_KEY, GPG_PRIVATE_KEY, GPG_PASSPHRASE) en el repo del hijo,
+  # evitando falsos fallos de vigilancia hasta esa carga manual.
+  - repo: robert-flo/openboard-arch
+    activo: false
