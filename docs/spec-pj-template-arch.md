@@ -40,12 +40,12 @@ Una sola costura: el repo hijo generado. check.yml arma un hijo de prueba en mod
 - Modo dependencia: el hijo versiona paquete.yml (con template_ref), PKGBUILD, .SRCINFO, tests/, README.md y AGENTS.md; la plantilla genera con ./pa el Makefile flat (con make sync y make listo), scripts/ (check_upstream.sh, update_package.sh, update-local.sh), update-upstream.yml, ci.yml y el caller de sync (ADR 0001).
 - paquete.yml: pkgname, fuente (owner/repo), canal (default stable), extras opcional; lo valida schema/paquete.schema.json (ADR 0003).
 - Cadena: push a main (paths del template) > notify-children > repository_dispatch a cada hijo de family.yml > el caller corre pj-sync > sube template_ref, regenera y abre PR con check (ADR 0001).
-- Publicación: dentro del run del cron (25 6 * * *, contenedor archlinux:base-devel), gated a changed=true; workflow_dispatch compila e instala y solo publica con publish=true (force=true permite recompilar sin cambio de upstream y channel elige el canal); canal stable de omarchy-personal-repo con el toolkit de omarchy-pkgs y los 3 secretos del runbook (ADR 0001).
+- Publicación: delegada a `robert-flo/omarchy-personal-repo` (ADR 0007). Dentro del run del cron (`25 6 * * *`, contenedor `archlinux:base-devel`), gated a `changed=true` (o `workflow_dispatch` con `publish=true`), `publicar.sh` dispara `sync-arch-pkgbuilds.yml` con `PJ_TEMPLATE_TOKEN` (con fallback al cron horario `:15` de `omarchy-personal-repo`). Cero secretos SSH/GPG en los hijos.
 - Versionado: tags estables vN.N (sort -V) como webapps (ADR 0001).
 - Hijo dormido: fuente sin tags ni releases, aviso claro y exit 0 (ADR 0001).
 - Repo público; el secreto PJ_TEMPLATE_TOKEN (PAT nuevo de la familia) sigue siendo necesario para dispatch y PR entre repos (ADR 0002).
 - Nombres heredados de pj-template (family.yml, plantillas/hijo, template-paths.txt, make nuevo-hijo, caller pj-template.yml) y script del hijo ./pa (ADR 0004).
-- vigilar-hijos + deriva + chequeo de los 3 secretos por hijo, con el issue único «hijos sin registrar o sin secret» (ADR 0005).
+- vigilar-hijos + deriva + chequeo de `PJ_TEMPLATE_TOKEN` por hijo activo (ADR 0005 / ADR 0007), con el issue único «hijos sin registrar o sin secret».
 - Migración posterior: rama legacy por hijo y estandarización a modo dependencia (ADR 0001).
 
 ## Decisiones de prueba

@@ -23,8 +23,11 @@ hijos:
     activo: true
   - repo: robert-flo/rf-arch
     activo: false
-  # Pasa a activo: true cuando Roberto cargue los 3 secretos del runbook
-  # (SSH_DEPLOY_KEY, GPG_PRIVATE_KEY, GPG_PASSPHRASE) y PJ_TEMPLATE_TOKEN,
-  # evitando falsos fallos de vigilancia hasta esa carga manual.
+  # Pasan a activo: true cuando Roberto cargue PJ_TEMPLATE_TOKEN
+  # (ADR 0007: los hijos ya no requieren SSH_DEPLOY_KEY ni GPG_*).
   - repo: robert-flo/kaku-board-arch
+    activo: false
+  - repo: robert-flo/openboard-arch
+    activo: false
+  - repo: robert-flo/kaku-herdr-arch
     activo: false

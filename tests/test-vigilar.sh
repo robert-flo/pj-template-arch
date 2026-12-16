@@ -89,15 +89,15 @@ fi
 # 2. clasificación completa, offline (los clones fallan: la deriva cuenta "?" y no estorba)
 export GH_TOKEN="t"
 export GH_STUB_ARCH_REPOS="ok-arch sin-gpg-arch sin-repo-arch dormido-arch pj-template-arch extra-arch"
-export GH_STUB_SECRETS_ROBERT_FLO_OK_ARCH="SSH_DEPLOY_KEY GPG_PRIVATE_KEY GPG_PASSPHRASE"
-export GH_STUB_SECRETS_ROBERT_FLO_SIN_GPG_ARCH="SSH_DEPLOY_KEY"
+export GH_STUB_SECRETS_ROBERT_FLO_OK_ARCH="PJ_TEMPLATE_TOKEN"
+export GH_STUB_SECRETS_ROBERT_FLO_SIN_GPG_ARCH="OTRO_SECRETO"
 export GH_STUB_MISSING_REPOS="robert-flo/sin-repo-arch"
 export FAMILY_YML="$tmp/fam.yml"
 out="$(correr "$tmp/log-clasif.log")"; rc=$?
 [ "$rc" = 0 ] && ok "vigilar termina 0 con la familia de mentira" || mal "vigilar terminó $rc"
 for esperado in \
-  'ok-arch` ok (los 3 secretos)' \
-  'sin-gpg-arch` sin secretos: faltan GPG_PRIVATE_KEY GPG_PASSPHRASE' \
+  'ok-arch` ok (PJ_TEMPLATE_TOKEN)' \
+  'sin-gpg-arch` sin secretos: faltan PJ_TEMPLATE_TOKEN' \
   'sin-repo-arch` pendiente de migrar (el repo no existe todavía)' \
   'dormido-arch` pendiente de migrar (activo: false)' \
   'extra-arch` es un repo -arch que no está en family.yml' ; do
@@ -133,7 +133,7 @@ limpio="$tmp/limpio-arch"
 armar_hijo "$limpio" >/dev/null || { echo "FALLA el fixture limpio no se armó"; exit 1; }
 export GH_STUB_CLONE_SRC="$limpio"
 export GH_STUB_ARCH_REPOS="ok-arch pj-template-arch"
-export GH_STUB_SECRETS_ROBERT_FLO_OK_ARCH="SSH_DEPLOY_KEY GPG_PRIVATE_KEY GPG_PASSPHRASE"
+export GH_STUB_SECRETS_ROBERT_FLO_OK_ARCH="PJ_TEMPLATE_TOKEN"
 unset GH_STUB_MISSING_REPOS GH_STUB_BODY_OUT
 printf 'hijos:\n  - repo: robert-flo/ok-arch\n    activo: true\n' > "$tmp/fam-ok.yml"
 export FAMILY_YML="$tmp/fam-ok.yml"
