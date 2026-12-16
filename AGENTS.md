@@ -55,14 +55,13 @@ antes de tocar nada. Los términos están en `GLOSSARY.md`.
 El cron diario `25 6 * * *` de `update-upstream.yml` es el driver automático: `check_upstream.sh`
 (resuelve el último tag estable vN.N de la `fuente` de paquete.yml) → `update_package.sh`
 (pkgver/pkgrel/sha256) → build como builder → install-test (`pacman -U` + `pacman -Q`) →
-artifact → commit/push. Solo si el cron encontró un cambio, `publicar.sh` agrega el paquete al
-canal de paquete.yml en omarchy-personal-repo (gh-pages) con el toolkit de omarchy-pkgs
-(`bin/publish-artifact`) y deja el canal firmado con GPG: firmas armor de `omarchy.db` y
-`omarchy.files` y sus aliases `omarchy-personal.*` (pacman consume `[omarchy-personal]`, no
-`[omarchy]`). Re-publicar una versión que el canal ya sirve es un skip verde. El
-`workflow_dispatch` no publica por defecto: con `publish=true` publica, con `force=true` recompila y sube `pkgrel` aunque upstream no cambie, y `channel` elige un canal alternativo (p. ej. `testing`). Una fuente sin tags
-ni releases (el caso de rf-arch mientras su repo no exista) termina el run con aviso en el
-resumen y exit 0.
+artifact → commit/push. Solo si el cron encontró un cambio, `publicar.sh` delega la publicación
+a `robert-flo/omarchy-personal-repo` (ADR 0007): dispara `sync-arch-pkgbuilds.yml` vía
+`PJ_TEMPLATE_TOKEN` (o avisa y deja que el cron horario `:15` de `omarchy-personal-repo` recoja
+el `PKGBUILD` actualizado y publique/firme en `gh-pages`). El `workflow_dispatch` no publica por
+defecto: con `publish=true` dispara la publicación y con `force=true` recompila y sube `pkgrel`
+aunque upstream no cambie. Una fuente sin tags ni releases (el caso de rf-arch mientras su repo no
+exista) termina el run con aviso en el resumen y exit 0.
 
 ### Iteración manual sin esperar al cron
 
@@ -83,31 +82,24 @@ gh workflow run update-upstream.yml -R robert-flo/<paquete>-arch \
 ```
 
 `force=true` ejecuta igual `update_package.sh`, que sube `pkgrel` cuando la versión de upstream no
-cambió; sin eso `publish-artifact` considera la versión ya publicada y no hace nada. `channel` se
-pasa como `CANAL` a `publicar.sh` y sobreescribe el de `paquete.yml`. La firma del canal se escribe
-siempre en `$f.sig` (pacman no lee `$f.asc`).
-
-El hijo exige 3 secretos de publicación, que Roberto carga a mano siguiendo el runbook
-`pj-template/docs/runbook-secrets-empaquetado-arch.md` (ningún paso los prueba): `SSH_DEPLOY_KEY`
-(deploy key con write sobre omarchy-personal-repo), `GPG_PRIVATE_KEY` y `GPG_PASSPHRASE` (llave
-de firma del canal). Dos reglas del runbook que no se negocian: los secretos `*-arch` nunca
-corren contra un repo `HR-*` y el PAT no se exporta (el push al canal va con la deploy key y
-todo lo demás usa `github.token`).
+cambió. Por ADR 0007, los hijos ya **no llevan secretos SSH ni GPG** (`SSH_DEPLOY_KEY`,
+`GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`): `robert-flo/omarchy-personal-repo` es el único publicador
+y firmante de `gh-pages`. El único secreto que usa un hijo es `PJ_TEMPLATE_TOKEN` (para sync con
+la plantilla, fuentes privadas y disparo inmediato de `sync-arch-pkgbuilds.yml`).
 
 ## Vigilancia de la familia
 
 `vigilar-hijos.yml` corre a diario (cron `41 13 * * *`, 07:41 en El Salvador), a mano y cuando
 cambia `family.yml` en main. `scripts/vigilar-hijos.sh` (la lógica vive fuera del YAML) compara
-los repos `-arch` de robert-flo con `family.yml`, revisa los 3 secretos del runbook en los hijos
-activos y corre `scripts/deriva.sh`. Los estados:
+los repos `-arch` de robert-flo con `family.yml`, revisa `PJ_TEMPLATE_TOKEN` en los hijos activos
+(ADR 0007) y corre `scripts/deriva.sh`. Los estados:
 - **sin registrar**: un repo `-arch` que no está en `family.yml` (problema). El arreglo es sumarlo
   a `family.yml` por PR o dejar de llamarlo hijo.
 - **pendiente de migrar**: en `family.yml` con `activo: false` o con el repo ausente
   (informativo; no falla el run).
-- **sin secretos**: hijo activo sin `SSH_DEPLOY_KEY`, `GPG_PRIVATE_KEY` o `GPG_PASSPHRASE`
-  (problema; los valores los carga Roberto a mano siguiendo el runbook; el workflow no crea
-  secretos ni toca settings del repo).
-- **ok**: activo con los 3 secretos.
+- **sin secretos**: hijo activo sin `PJ_TEMPLATE_TOKEN` (problema; Roberto lo carga a mano; el
+  workflow no crea secretos ni toca settings del repo).
+- **ok**: activo con `PJ_TEMPLATE_TOKEN`.
 
 `make deriva` muestra el % de archivos idénticos por hijo frente a lo que la plantilla generaría
 hoy (para un hijo sin migrar sintetiza `paquete.yml` desde su `PKGBUILD` y el `UPSTREAM_REPO` de

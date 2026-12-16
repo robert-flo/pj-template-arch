@@ -16,11 +16,11 @@ Términos de pj-template-arch y de su familia de hijos `-arch`. Se acumula entre
 - **tag estable** — El tag `vN.N` más alto de la fuente (`sort -V`); única fuente de versionado. El esquema por último commit y el truco SKIP/-bin de sessionizer mueren.
 - **check_upstream.sh** — Resuelve el tag estable, baja el tarball y compara pkgver y sha256 contra el PKGBUILD; escribe `changed`, `upstream_tag`, `archive_sha256`, etc. en outputs.
 - **update_package.sh** — Sube pkgver, pkgrel y el checksum del PKGBUILD a partir de lo que emite check_upstream.sh.
-- **canal stable** — Rama `gh-pages` de `robert-flo/omarchy-personal-repo`, repo `[omarchy-personal]`. Todos los hijos publican ahí.
+- **canal stable** — Rama `gh-pages` de `robert-flo/omarchy-personal-repo`, repo `[omarchy-personal]`. Desde ADR 0007, `omarchy-personal-repo` es el único publicador y firmante; los hijos delegan vía `sync-arch-pkgbuilds.yml`.
 - **publicación gated** — El mismo run del cron que detecta el cambio compila y publica; no hay paso opcional ni dispatch desde los repos fuente.
 - **hijo dormido** — Hijo cuya fuente todavía no existe o no tiene tags (rf-arch): el cron avisa con un mensaje claro y termina 0, sin fallar el run.
 - **rama legacy** — Rama de solo lectura con el contenido actual de cada `-arch` antes de estandarizarlo.
-- **runbook de secretos** — `docs/runbook-secrets-empaquetado-arch.md` de pj-template: 3 secretos por hijo (SSH_DEPLOY_KEY nuevo por repo; GPG_PRIVATE_KEY y GPG_PASSPHRASE copiados con el script maestro del workstation; nunca exportar del keyring local).
+- **runbook de secretos** — Histórico (reemplazado por ADR 0007): antes exigía 3 secretos SSH/GPG por hijo; ahora solo `omarchy-personal-repo` firma y publica, y cada hijo solo usa `PJ_TEMPLATE_TOKEN`.
 - **deriva** — Porcentaje de archivos del hijo idénticos a lo que generaría la plantilla actual; `make deriva` y vigilar-hijos lo miden.
 - **hijo de prueba** — Hijo efímero que arma check.yml para verificar la generación de punta a punta.
 - **nuevo-hijo** — Comando previsto en ADR-0004 para dar de alta un hijo nuevo (`make nuevo-hijo P=<paquete>`); todavía sin implementar en la plantilla.

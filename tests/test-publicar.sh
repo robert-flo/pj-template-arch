@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Comportamiento de la publicación al canal (issue #11):
-#   - publicar.sh se niega a correr sin la fuente, el paquete o los secretos (nombra al que falta)
-#     y nunca toca secretos ni exporta un PAT.
-#   - check_upstream.sh con una fuente sin tags (repo que no responde, o tags sin vN.N) termina
-#     con aviso en el resumen, changed=false y exit 0.
+# Comportamiento de la publicación delegada a omarchy-personal-repo (ADR 0007):
+#   - publicar.sh se niega a correr con un archivo que no es *.pkg.tar.zst o sin paquete.yml.
+#   - publicar.sh nunca toca SSH_DEPLOY_KEY, GPG_*, gh-pages, gh secret set ni gh auth token.
+#   - Sin PUBLISH_TOKEN: avisa que el cron horario (:15) recogerá el PKGBUILD y termina en 0.
+#   - Con PUBLISH_TOKEN: dispara `gh workflow run sync-arch-pkgbuilds.yml -R robert-flo/omarchy-personal-repo --ref main`.
+#   - check_upstream.sh con una fuente sin tags termina con aviso, changed=false y exit 0.
 #   - update_package.sh aplicado a un PKGBUILD de prueba lo actualiza (dry-run local).
-#   - Estático: el camino de publicación de update-upstream.yml nunca corre en workflow_dispatch
-#     (aserción probada con su mutación) y solo referencia los 3 secretos del runbook.
+#   - Estático: el paso de publicación de update-upstream.yml sigue gated al cron/publish
+#     (aserción probada con su mutación), hace install-test y solo referencia PJ_TEMPLATE_TOKEN.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -26,8 +27,6 @@ new_case() {
   mkdir "$CASE_DIR/scripts"
 }
 
-# $1 = texto que el fallo debe nombrar; el resto es el comando. Sale 0 solo si el comando
-# falla y su salida menciona ese texto.
 expect_fail() {
   local esperado="$1"
   shift
@@ -46,30 +45,65 @@ paquete_de_prueba() { # $1 = directorio; $2 = "con" agrega paquete.yml (el scrip
   fi
 }
 
-# 1. publicar.sh: guardias de entrada, cada caso con su propio cwd (el script lee paquete.yml
-# del cwd: el test no depende de dónde se corra, con hijo o sin él).
+# 1. publicar.sh: guardias de entrada y delegación sin secretos SSH/GPG.
 new_case
 paquete_de_prueba "$CASE_DIR/sin"
 paquete_de_prueba "$CASE_DIR/con" con
 expect_fail "no es un paquete" bash -c "cd '$CASE_DIR/sin' && bash '$PUB' README.md"
 expect_fail "no encuentro" bash -c "cd '$CASE_DIR/sin' && bash '$PUB' demo-1.0.0-1-any.pkg.tar.zst"
-expect_fail "SSH_DEPLOY_KEY" bash -c \
-  "cd '$CASE_DIR/con' && env -u SSH_DEPLOY_KEY -u GPG_PRIVATE_KEY -u GPG_PASSPHRASE bash '$PUB' demo-1.0.0-1-any.pkg.tar.zst"
-echo 'ok   publicar.sh se niega sin paquete, sin paquete.yml y sin SSH_DEPLOY_KEY'
+echo 'ok   publicar.sh se niega con archivo inválido o sin paquete.yml'
 
-# El script nunca prueba secretos con gh, ni crea secretos, ni exporta un PAT.
-if grep -nE 'gh secret set|gh auth token|GH_TOKEN|GITHUB_TOKEN' "$PUB"; then
-  die "publicar.sh toca secretos o exporta un token que no debe"
+# Nunca toca secretos SSH/GPG ni push directo a gh-pages ni crea secretos.
+if grep -nE 'gh secret set|gh auth token|SSH_DEPLOY_KEY|GPG_PRIVATE_KEY|GPG_PASSPHRASE|publish-artifact|push.*gh-pages' "$PUB"; then
+  die "publicar.sh no debe usar SSH/GPG ni publicar directo a gh-pages"
 fi
-echo 'ok   publicar.sh no crea secretos ni exporta un PAT'
+echo 'ok   publicar.sh no usa SSH/GPG ni hace push directo a gh-pages'
+
+# Sin PUBLISH_TOKEN: aviso claro sobre cron horario y exit 0.
+sum="$CASE_DIR/sum-sin-token"
+if ! out="$(cd "$CASE_DIR/con" && env -u PUBLISH_TOKEN GITHUB_STEP_SUMMARY="$sum" bash "$PUB" demo-1.0.0-1-any.pkg.tar.zst 2>&1)"; then
+  die "publicar.sh sin PUBLISH_TOKEN debía salir 0 con aviso: $out"
+fi
+grep -q 'AVISO' <<<"$out" || die "sin PUBLISH_TOKEN no emitió AVISO: $out"
+grep -q 'omarchy-personal-repo' <<<"$out" || die "sin PUBLISH_TOKEN no nombró omarchy-personal-repo: $out"
+grep -q 'cron horario' "$sum" || die "sin PUBLISH_TOKEN no anotó el resumen"
+echo 'ok   publicar.sh sin PUBLISH_TOKEN avisa sobre el cron horario y sale 0'
+
+# Con PUBLISH_TOKEN: dispara sync-arch-pkgbuilds.yml en omarchy-personal-repo.
+mkdir -p "$CASE_DIR/bin"
+cat >"$CASE_DIR/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${GH_LOG:?}"
+exit "${GH_EXIT:-0}"
+STUB
+chmod +x "$CASE_DIR/bin/gh"
+gh_log="$CASE_DIR/gh.log"
+sum2="$CASE_DIR/sum-con-token"
+(
+  cd "$CASE_DIR/con"
+  PATH="$CASE_DIR/bin:$PATH" GH_LOG="$gh_log" PUBLISH_TOKEN="fake-pat" GITHUB_STEP_SUMMARY="$sum2" \
+    bash "$PUB" demo-1.0.0-1-any.pkg.tar.zst >/dev/null
+) || die "publicar.sh con PUBLISH_TOKEN debía salir 0"
+grep -qFx 'workflow run sync-arch-pkgbuilds.yml -R robert-flo/omarchy-personal-repo --ref main' "$gh_log" \
+  || die "publicar.sh no disparó sync-arch-pkgbuilds.yml como se esperaba: $(cat "$gh_log" 2>/dev/null || echo vacío)"
+grep -q 'sync-arch-pkgbuilds.yml' "$sum2" || die "con PUBLISH_TOKEN no anotó el resumen"
+echo 'ok   publicar.sh con PUBLISH_TOKEN dispara sync-arch-pkgbuilds.yml en omarchy-personal-repo'
+
+# Si gh workflow run falla (p. ej. PAT sin actions:write), avisa y sale 0 (cron horario cubre).
+if ! out="$(cd "$CASE_DIR/con" && PATH="$CASE_DIR/bin:$PATH" GH_LOG="$gh_log" GH_EXIT=1 PUBLISH_TOKEN="fake-pat" \
+  bash "$PUB" demo-1.0.0-1-any.pkg.tar.zst 2>&1)"; then
+  die "publicar.sh debía degradar al cron horario cuando gh workflow run falla: $out"
+fi
+grep -q 'AVISO' <<<"$out" || die "fallo de dispatch no emitió AVISO: $out"
+echo 'ok   publicar.sh degrada a aviso y exit 0 si el dispatch inmediato falla'
 
 # 2. check_upstream.sh: fuente sin tags (el repo no responde) termina verde con aviso.
 new_case
 cp "$CHK" "$CASE_DIR/scripts/"
 mkdir "$CASE_DIR/bin"
-printf '#!/usr/bin/env bash\nexit 1\n' >"$CASE_DIR/bin/gh"    # 404: el repo fuente no existe
-printf '#!/usr/bin/env bash\nexit 0\n' >"$CASE_DIR/bin/jq"     # nunca llamado en este camino
-printf '#!/usr/bin/env bash\nexit 0\n' >"$CASE_DIR/bin/curl"   # ídem
+printf '#!/usr/bin/env bash\nexit 1\n' >"$CASE_DIR/bin/gh"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$CASE_DIR/bin/jq"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$CASE_DIR/bin/curl"
 chmod +x "$CASE_DIR/bin/"*
 printf 'pkgname=demo\npkgver=1.0.0\npkgrel=1\n' >"$CASE_DIR/PKGBUILD"
 out="$CASE_DIR/salida"
@@ -77,7 +111,7 @@ sum="$CASE_DIR/resumen"
 if PATH="$CASE_DIR/bin:$PATH" UPSTREAM_REPO="robert-flo/sin-repo" PKGBUILD_PATH="$CASE_DIR/PKGBUILD" \
   GITHUB_OUTPUT="$out" GITHUB_STEP_SUMMARY="$sum" \
   bash "$CASE_DIR/scripts/check_upstream.sh" 2>"$CASE_DIR/stderr"; then
-  : # exit 0 esperado
+  :
 else
   die "check_upstream.sh debía terminar 0 con una fuente sin tags"
 fi
@@ -87,7 +121,6 @@ grep -q 'AVISO' "$sum" || die "sin tags: el aviso no llegó al resumen"
 grep -q 'AVISO' "$CASE_DIR/stderr" || die "sin tags: el aviso no salió por stderr"
 echo 'ok   fuente sin tags (repo ausente): aviso, changed=false y exit 0'
 
-# Variante: el repo responde, pero ningún tag es estable vN.N.
 printf '#!/usr/bin/env bash\nprintf "demo-viejo\\nvX\\n"\n' >"$CASE_DIR/bin/gh"
 out="$CASE_DIR/salida2"; sum="$CASE_DIR/resumen2"
 PATH="$CASE_DIR/bin:$PATH" UPSTREAM_REPO="robert-flo/sin-tags" PKGBUILD_PATH="$CASE_DIR/PKGBUILD" \
@@ -128,7 +161,7 @@ grep -q '^pkgver=1.1.0$' "$out" && grep -q '^pkgrel=1$' "$out" || die "faltan sa
 echo 'ok   update_package.sh dry-run: pkgver, pkgrel y checksum actualizados con salidas'
 
 # 4. Estático: la publicación exige cron o inputs.publish, y la aserción muerde (mutación).
-gate_ok() { # $1 = workflow; 0 si el paso de publicación exige cron/publish y un build real
+gate_ok() {
   grep -qF "(github.event_name == 'schedule' || inputs.publish) && (steps.check.outputs.changed == 'true' || inputs.force)" "$1"
 }
 gate_ok "$WF" || die "update-upstream.yml: el paso de publicación no está gated al cron/publish"
@@ -144,146 +177,21 @@ grep -q 'default: false' < <(grep -A3 '^      force:' "$WF") || die "force debe 
 grep -q 'CANAL:-' "$PUB" || die "publicar.sh no respeta el override CANAL"
 echo 'ok   la publicación corre en cron o con publish, con force y canal opcionales'
 
-# 5. Estático: el workflow referencia scripts/publicar.sh, hace install-test y solo los 3 secretos.
-for s in 'scripts/publicar.sh' 'pacman -U' 'secrets.SSH_DEPLOY_KEY' 'secrets.GPG_PRIVATE_KEY' 'secrets.GPG_PASSPHRASE'; do
+# 5. Estático: el workflow referencia scripts/publicar.sh, hace install-test y solo PJ_TEMPLATE_TOKEN.
+for s in 'scripts/publicar.sh' 'pacman -U' 'secrets.PJ_TEMPLATE_TOKEN'; do
   grep -qF "$s" "$WF" || die "update-upstream.yml no referencia $s"
 done
 usados="$(grep -o 'secrets\.[A-Za-z_]*' "$WF" | sort -u)"
-# Los 3 del runbook más PJ_TEMPLATE_TOKEN: la fuente privada de un hijo (ravn-home-common)
-# da 404 anónimo en el archive del tag y el github.token no cruza repos, así que el check
-# necesita el PAT con fallback (hallazgo de la migración, issue #15).
-[ "$usados" = "$(printf 'secrets.GPG_PASSPHRASE\nsecrets.GPG_PRIVATE_KEY\nsecrets.PJ_TEMPLATE_TOKEN\nsecrets.SSH_DEPLOY_KEY')" ] \
-  || die "update-upstream.yml referencia secretos que no son los 3 del runbook más PJ_TEMPLATE_TOKEN: $usados"
-echo 'ok   update-upstream.yml: install-test y exactamente los 3 secretos del runbook más PJ_TEMPLATE_TOKEN'
+[ "$usados" = "secrets.PJ_TEMPLATE_TOKEN" ] \
+  || die "update-upstream.yml debe referenciar solo secrets.PJ_TEMPLATE_TOKEN (ADR 0007): $usados"
+echo 'ok   update-upstream.yml: install-test y únicamente secrets.PJ_TEMPLATE_TOKEN (cero SSH/GPG)'
 
-# 6. publicar.sh es ejecutable en la plantilla y trae el toolkit y el canal por su nombre.
+# 6. publicar.sh es ejecutable en la plantilla y delega a omarchy-personal-repo.
 [ -x "$PUB" ] || die "publicar.sh no es ejecutable en la plantilla"
-for s in 'bin/publish-artifact' 'omarchy-personal-repo' 'omarchy-pkgs' 'omarchy-personal.db' \
-  '--detach-sign --armor' '--output' '.sig' 'gh-pages'; do
+for s in 'omarchy-personal-repo' 'sync-arch-pkgbuilds.yml' 'gh workflow run'; do
   grep -qF -e "$s" "$PUB" || die "publicar.sh no referencia $s"
 done
-echo 'ok   publicar.sh usa el toolkit de omarchy-pkgs y deja el canal firmado con aliases'
-
-# 7. Firma GPG: con una clave señuelo ya en el keyring, debe firmar con la huella de la
-#    clave recién importada (GPG_PRIVATE_KEY), no con la primera secreta del keyring
-#    (issue #21). El harness simula clones/publish-artifact y siembra la señuelo al crear
-#    GNUPGHOME; las firmas se capturan en el push falso.
-new_case
-REAL_GIT="$(type -P git)"
-REAL_MKDIR="$(type -P mkdir)"
-mkdir -p "$CASE_DIR/bin" "$CASE_DIR/work" "$CASE_DIR/captured"
-
-gen_test_key() {
-  local home="$1" name="$2" email="$3"
-  "$REAL_MKDIR" -m 700 "$home"
-  cat >"$home/batch" <<EOF
-%no-protection
-Key-Type: eddsa
-Key-Curve: Ed25519
-Key-Usage: sign
-Name-Real: $name
-Name-Email: $email
-Expire-Date: 0
-%commit
-EOF
-  GNUPGHOME="$home" gpg --batch --pinentry-mode loopback --generate-key "$home/batch" >/dev/null 2>&1
-  GNUPGHOME="$home" gpg --list-secret-keys --with-colons | awk -F: '$1=="fpr"{print $10; exit}'
-}
-
-FPR_DECOY="$(gen_test_key "$CASE_DIR/key-decoy" "Decoy Key" "decoy@example.com")"
-FPR_CANAL="$(gen_test_key "$CASE_DIR/key-canal" "Canal Key" "canal@example.com")"
-[[ -n $FPR_DECOY && -n $FPR_CANAL && $FPR_DECOY != "$FPR_CANAL" ]] \
-  || die "no se pudieron generar las dos claves de prueba"
-GNUPGHOME="$CASE_DIR/key-decoy" gpg --batch --export-secret-keys --armor "$FPR_DECOY" >"$CASE_DIR/decoy.asc"
-GNUPGHOME="$CASE_DIR/key-canal" gpg --batch --export-secret-keys --armor "$FPR_CANAL" >"$CASE_DIR/canal.asc"
-GNUPGHOME="$CASE_DIR/key-decoy" gpg --batch --export --armor "$FPR_DECOY" >"$CASE_DIR/decoy.pub"
-GNUPGHOME="$CASE_DIR/key-canal" gpg --batch --export --armor "$FPR_CANAL" >"$CASE_DIR/canal.pub"
-
-cat >"$CASE_DIR/bin/mkdir" <<EOF
-#!/usr/bin/env bash
-set -euo pipefail
-"$REAL_MKDIR" "\$@"
-for d in "\$@"; do
-  case "\$d" in
-    */gnupg)
-      if [[ -n "\${PUBLICAR_TEST_DECOY_KEY:-}" ]]; then
-        GNUPGHOME="\$d" gpg --batch --quiet --import "\$PUBLICAR_TEST_DECOY_KEY" >/dev/null 2>&1 || true
-      fi
-      ;;
-  esac
-done
-EOF
-chmod +x "$CASE_DIR/bin/mkdir"
-
-cat >"$CASE_DIR/bin/git" <<EOF
-#!/usr/bin/env bash
-set -euo pipefail
-args=("\$@")
-if [[ "\${1:-}" == "clone" ]]; then
-  dest="\${args[-1]}"
-  url="\${args[-2]}"
-  "$REAL_MKDIR" -p "\$dest"
-  if [[ "\$url" == *omarchy-pkgs* ]]; then
-    "$REAL_MKDIR" -p "\$dest/bin"
-    cat >"\$dest/bin/publish-artifact" <<'PUBLISH'
-#!/usr/bin/env bash
-set -euo pipefail
-dest="\$REMOTE/stable/x86_64"
-/usr/bin/mkdir -p "\$dest"
-echo db >"\$dest/omarchy.db"
-echo files >"\$dest/omarchy.files"
-PUBLISH
-    chmod +x "\$dest/bin/publish-artifact"
-  else
-    "$REAL_GIT" init -q "\$dest"
-    "$REAL_GIT" -C "\$dest" checkout -q -b gh-pages
-    "$REAL_GIT" -C "\$dest" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
-  fi
-  exit 0
-fi
-if [[ "\$*" == *push* ]]; then
-  repo=""
-  i=0
-  while [[ \$i -lt \${#args[@]} ]]; do
-    if [[ "\${args[\$i]}" == "-C" ]]; then
-      repo="\${args[\$i+1]}"
-    fi
-    i=\$((i + 1))
-  done
-  if [[ -n \$repo ]]; then
-    "$REAL_MKDIR" -p "$CASE_DIR/captured"
-    cp -a "\$repo/stable/x86_64/." "$CASE_DIR/captured/"
-  fi
-  exit 0
-fi
-exec "$REAL_GIT" "\$@"
-EOF
-chmod +x "$CASE_DIR/bin/git"
-
-paquete_de_prueba "$CASE_DIR/work" con
-(
-  cd "$CASE_DIR/work"
-  PATH="$CASE_DIR/bin:$PATH" \
-    SSH_DEPLOY_KEY="fake-key" \
-    GPG_PRIVATE_KEY="$(cat "$CASE_DIR/canal.asc")" \
-    GPG_PASSPHRASE="" \
-    PUBLICAR_TEST_DECOY_KEY="$CASE_DIR/decoy.asc" \
-    bash "$PUB" demo-1.0.0-1-any.pkg.tar.zst >/dev/null
-) || true
-
-[[ -f $CASE_DIR/captured/omarchy.db.sig ]] || die "no se capturaron las firmas del canal"
-
-"$REAL_MKDIR" -m 700 "$CASE_DIR/verify"
-GNUPGHOME="$CASE_DIR/verify" gpg --batch --quiet --import \
-  "$CASE_DIR/decoy.pub" "$CASE_DIR/canal.pub" >/dev/null 2>&1
-for f in omarchy.db omarchy.files omarchy-personal.db omarchy-personal.files; do
-  st="$(GNUPGHOME="$CASE_DIR/verify" gpg --batch --status-fd 1 \
-    --verify "$CASE_DIR/captured/$f.sig" "$CASE_DIR/captured/$f" 2>/dev/null || true)"
-  sig="$(printf '%s\n' "$st" | awk '/^\[GNUPG:\] VALIDSIG /{print $3; exit}')"
-  [[ $sig == "$FPR_CANAL" ]] || die \
-    "firma de $f con $sig; esperaba la huella importada $FPR_CANAL (señuelo $FPR_DECOY)"
-done
-echo 'ok   publicar.sh firma con la huella de GPG_PRIVATE_KEY aunque haya otra clave secreta'
+echo 'ok   publicar.sh delega la publicación a omarchy-personal-repo vía sync-arch-pkgbuilds.yml'
 
 rm -rf "$CASE_DIR"
 echo 'test-publicar: todo bien'

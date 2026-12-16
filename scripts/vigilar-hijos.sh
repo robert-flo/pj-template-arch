@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Vigila la familia -arch de robert-flo (issue #13): compara los repos -arch existentes con
-# family.yml, revisa los 3 secretos del runbook (SSH_DEPLOY_KEY, GPG_PRIVATE_KEY,
-# GPG_PASSPHRASE) en los hijos activos y corre scripts/deriva.sh.
+# Vigila la familia -arch de robert-flo (issue #13, ADR 0007): compara los repos -arch
+# existentes con family.yml, revisa PJ_TEMPLATE_TOKEN (los hijos ya no requieren SSH/GPG;
+# omarchy-personal-repo es el único publicador) en los hijos activos y corre scripts/deriva.sh.
 # Estados: sin registrar (repo -arch que no está en family.yml), pendiente de migrar (en
 # family.yml con activo false o con el repo ausente; informativo, no falla el run), sin
-# secretos (activo al que le falta alguno de los 3), ok. Escribe el resumen en
+# secretos (activo al que le falta PJ_TEMPLATE_TOKEN), ok. Escribe el resumen en
 # $GITHUB_STEP_SUMMARY y abre, actualiza o cierra el issue único «hijos sin registrar o sin
 # secret» (título exacto) con $ISSUES_TOKEN si está, si no con el mismo token de la API.
 # No crea secretos ni toca settings del repo: los valores los carga Roberto a mano
@@ -14,7 +14,7 @@ set -euo pipefail
 T="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FAMILY_YML="${FAMILY_YML:-$T/family.yml}"
 TITULO="hijos sin registrar o sin secret"
-SECRETS_REQUERIDOS=(SSH_DEPLOY_KEY GPG_PRIVATE_KEY GPG_PASSPHRASE)
+SECRETS_REQUERIDOS=(PJ_TEMPLATE_TOKEN)
 
 api() { gh api "$@"; }   # el test la ejercita con un gh de mentira
 
@@ -70,7 +70,7 @@ while IFS=$'\t' read -r repo activo; do
   if [ "${#faltan[@]}" -gt 0 ]; then
     problemas+="- [ ] \`$repo\` sin secretos: faltan ${faltan[*]}"$'\n'
   else
-    oks+="- \`$repo\` ok (los 3 secretos)"$'\n'
+    oks+="- \`$repo\` ok (PJ_TEMPLATE_TOKEN)"$'\n'
   fi
 done <<<"$familia"
 
